@@ -2,7 +2,7 @@ import {
   createRunbook, getRunbooks, getRunbook, updateRunbook, deleteRunbook,
   addServerToRunbook, updateServerSequence, updateServerStatus, removeServer,
   toggleChecklistItem, addTeamMember, removeTeamMember, getPatchStats,
-  getInfraByPlatform
+  getInfraByPlatform, backfillChecklists
 } from '$lib/memory.js';
 
 export async function GET({ url }) {
@@ -25,8 +25,15 @@ export async function GET({ url }) {
     if (action === 'inventory') {
       const platform = url.searchParams.get('platform') || 'azure';
       const infra = await getInfraByPlatform(platform);
-      const servers = infra.filter(i => i.resource_type === 'VM' || i.resource_type === 'vm');
+      const servers = infra.filter(i =>
+        ['VM','vm','VirtualMachine','virtualmachine'].includes(i.resource_type)
+      );
       return json({ servers });
+    }
+
+    if (action === 'fix_checklists') {
+      const count = await backfillChecklists();
+      return json({ success: true, fixed: count });
     }
 
     // Default: list all runbooks

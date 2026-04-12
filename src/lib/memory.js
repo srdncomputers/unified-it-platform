@@ -83,7 +83,6 @@ function initSchema() {
       created_at  TEXT DEFAULT (datetime('now'))
     );
 
-    -- ── PATCH MANAGER TABLES ──────────────────────────────
     CREATE TABLE IF NOT EXISTS patch_runbooks (
       id            INTEGER PRIMARY KEY AUTOINCREMENT,
       name          TEXT NOT NULL,
@@ -98,7 +97,6 @@ function initSchema() {
       created_at    TEXT DEFAULT (datetime('now')),
       updated_at    TEXT DEFAULT (datetime('now'))
     );
-
     CREATE TABLE IF NOT EXISTS patch_servers (
       id            INTEGER PRIMARY KEY AUTOINCREMENT,
       runbook_id    INTEGER NOT NULL,
@@ -115,7 +113,6 @@ function initSchema() {
       completed_at  TEXT,
       FOREIGN KEY (runbook_id) REFERENCES patch_runbooks(id)
     );
-
     CREATE TABLE IF NOT EXISTS patch_checklist_templates (
       id         INTEGER PRIMARY KEY AUTOINCREMENT,
       type       TEXT NOT NULL,
@@ -123,7 +120,6 @@ function initSchema() {
       item       TEXT NOT NULL,
       is_default INTEGER DEFAULT 1
     );
-
     CREATE TABLE IF NOT EXISTS patch_checklists (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
       server_id   INTEGER NOT NULL,
@@ -134,7 +130,6 @@ function initSchema() {
       checked_at  TEXT,
       FOREIGN KEY (server_id) REFERENCES patch_servers(id)
     );
-
     CREATE TABLE IF NOT EXISTS patch_team (
       id         INTEGER PRIMARY KEY AUTOINCREMENT,
       runbook_id INTEGER NOT NULL,
@@ -167,13 +162,8 @@ function initSchema() {
       'Re-enable monitoring alerts',
       'Update CMDB / ticket with completion',
     ];
-    preItems.forEach(item => {
-      _db.run(`INSERT INTO patch_checklist_templates (type, phase, item) VALUES ('VM','pre',?)`, [item]);
-    });
-    postItems.forEach(item => {
-      _db.run(`INSERT INTO patch_checklist_templates (type, phase, item) VALUES ('VM','post',?)`, [item]);
-    });
-    save();
+    preItems.forEach(item  => _db.run(`INSERT INTO patch_checklist_templates (type,phase,item) VALUES ('VM','pre',?)`,  [item]));
+    postItems.forEach(item => _db.run(`INSERT INTO patch_checklist_templates (type,phase,item) VALUES ('VM','post',?)`, [item]));
   }
 
   save();
@@ -198,12 +188,10 @@ export async function getConnector(platform) {
   await getDB();
   return query(`SELECT * FROM connectors WHERE platform=?`, [platform])[0] || null;
 }
-
 export async function getAllConnectors() {
   await getDB();
   return query(`SELECT platform, name, status, connected_at, last_scan FROM connectors`);
 }
-
 export async function saveConnector(platform, name, credentials, status = 'connected') {
   await getDB();
   const exists = query(`SELECT id FROM connectors WHERE platform=?`, [platform]);
@@ -215,7 +203,6 @@ export async function saveConnector(platform, name, credentials, status = 'conne
       [platform, name, JSON.stringify(credentials), status]);
   }
 }
-
 export async function updateConnectorStatus(platform, status) {
   await getDB();
   run(`UPDATE connectors SET status=? WHERE platform=?`, [status, platform]);
@@ -233,7 +220,6 @@ export async function upsertInfra(platform, type, name, rg, location, size, stat
       [platform, type, name, rg||'', location||'', size||'', status||'', props?JSON.stringify(props):null]);
   }
 }
-
 export async function getInfraByPlatform(platform) {
   await getDB();
   return query(`SELECT * FROM infrastructure WHERE platform=? ORDER BY resource_type, name`, [platform]);
@@ -245,12 +231,10 @@ export async function saveKnowledge(platform, category, title, content, priority
   run(`INSERT INTO knowledge_base (platform,category,title,content,priority) VALUES (?,?,?,?,?)`,
     [platform, category, title, content, priority]);
 }
-
 export async function getKnowledge(platform) {
   await getDB();
   return query(`SELECT * FROM knowledge_base WHERE platform=? OR platform='global' ORDER BY CASE priority WHEN 'critical' THEN 1 WHEN 'high' THEN 2 ELSE 3 END`, [platform]);
 }
-
 export async function deleteKnowledge(id) {
   await getDB();
   run(`DELETE FROM knowledge_base WHERE id=?`, [id]);
@@ -261,7 +245,6 @@ export async function saveConversation(platform, userMsg, agentResponse) {
   await getDB();
   run(`INSERT INTO conversations (platform,user_message,agent_response) VALUES (?,?,?)`, [platform, userMsg, agentResponse]);
 }
-
 export async function getConversations(platform, limit = 8) {
   await getDB();
   return query(`SELECT * FROM conversations WHERE platform=? ORDER BY id DESC LIMIT ?`, [platform, limit]).reverse();
@@ -272,7 +255,6 @@ export async function saveAction(platform, type, description, status = 'success'
   await getDB();
   run(`INSERT INTO actions_log (platform,action_type,description,status) VALUES (?,?,?,?)`, [platform, type, description, status]);
 }
-
 export async function getActions(platform, limit = 30) {
   await getDB();
   return query(`SELECT * FROM actions_log WHERE platform=? ORDER BY id DESC LIMIT ?`, [platform, limit]);
@@ -284,13 +266,12 @@ export async function saveAssessment(platform, summary, findings, score) {
   run(`INSERT INTO assessments (platform,summary,findings,score) VALUES (?,?,?,?)`,
     [platform, summary, JSON.stringify(findings), score]);
 }
-
 export async function getLatestAssessment(platform) {
   await getDB();
   return query(`SELECT * FROM assessments WHERE platform=? ORDER BY id DESC LIMIT 1`, [platform])[0] || null;
 }
 
-// ── Stats ─────────────────────────────────────────────
+// ── Platform Stats ────────────────────────────────────
 export async function getPlatformStats(platform) {
   await getDB();
   return {
@@ -303,15 +284,13 @@ export async function getPlatformStats(platform) {
 
 // ── PATCH MANAGER ─────────────────────────────────────
 
-// Runbooks
 export async function createRunbook(data) {
   await getDB();
   run(`INSERT INTO patch_runbooks (name,description,platform,patch_type,scheduled_date,scheduled_time,maintenance_window_hours,created_by)
        VALUES (?,?,?,?,?,?,?,?)`,
     [data.name, data.description||'', data.platform||'azure', data.patch_type||'weekend',
      data.scheduled_date||'', data.scheduled_time||'', data.maintenance_window_hours||4, data.created_by||'Administrator']);
-  const rows = query(`SELECT last_insert_rowid() as id`);
-  return rows[0]?.id;
+  return query(`SELECT last_insert_rowid() as id`)[0]?.id;
 }
 
 export async function getRunbooks() {
@@ -330,11 +309,10 @@ export async function getRunbook(id) {
   if (!rb) return null;
   rb.servers = query(`SELECT * FROM patch_servers WHERE runbook_id=? ORDER BY sequence_no`, [id]);
   rb.team    = query(`SELECT * FROM patch_team WHERE runbook_id=?`, [id]);
-  // Attach checklists to each server
   rb.servers = rb.servers.map(srv => ({
     ...srv,
-    pre_checks:  query(`SELECT * FROM patch_checklists WHERE server_id=? AND phase='pre'`, [srv.id]),
-    post_checks: query(`SELECT * FROM patch_checklists WHERE server_id=? AND phase='post'`, [srv.id]),
+    pre_checks:  query(`SELECT * FROM patch_checklists WHERE server_id=? AND phase='pre'  ORDER BY id`, [srv.id]),
+    post_checks: query(`SELECT * FROM patch_checklists WHERE server_id=? AND phase='post' ORDER BY id`, [srv.id]),
   }));
   return rb;
 }
@@ -355,22 +333,19 @@ export async function deleteRunbook(id) {
   run(`DELETE FROM patch_runbooks WHERE id=?`, [id]);
 }
 
-// Servers
 export async function addServerToRunbook(runbookId, data) {
   await getDB();
-  // Get next sequence number
   const maxSeq = query(`SELECT MAX(sequence_no) as m FROM patch_servers WHERE runbook_id=?`, [runbookId])[0]?.m || 0;
   run(`INSERT INTO patch_servers (runbook_id,sequence_no,server_name,platform,resource_group,server_type,assigned_to,estimated_mins,patch_notes)
        VALUES (?,?,?,?,?,?,?,?,?)`,
     [runbookId, (maxSeq||0)+1, data.server_name, data.platform||'azure', data.resource_group||'',
      data.server_type||'VM', data.assigned_to||'', data.estimated_mins||30, data.patch_notes||'']);
-  const rows = query(`SELECT last_insert_rowid() as id`);
-  const serverId = rows[0]?.id;
-  // Auto-create default checklists
-  const preItems  = query(`SELECT * FROM patch_checklist_templates WHERE phase='pre'`);
-  const postItems = query(`SELECT * FROM patch_checklist_templates WHERE phase='post'`);
-  preItems.forEach(t  => run(`INSERT INTO patch_checklists (server_id,phase,item) VALUES (?,?,?)`, [serverId,'pre',t.item]));
-  postItems.forEach(t => run(`INSERT INTO patch_checklists (server_id,phase,item) VALUES (?,?,?)`, [serverId,'post',t.item]));
+  const serverId = query(`SELECT last_insert_rowid() as id`)[0]?.id;
+  // Auto-seed checklists from templates
+  const pre  = query(`SELECT * FROM patch_checklist_templates WHERE phase='pre'`);
+  const post = query(`SELECT * FROM patch_checklist_templates WHERE phase='post'`);
+  pre.forEach(t  => run(`INSERT INTO patch_checklists (server_id,phase,item) VALUES (?,?,?)`, [serverId, 'pre',  t.item]));
+  post.forEach(t => run(`INSERT INTO patch_checklists (server_id,phase,item) VALUES (?,?,?)`, [serverId, 'post', t.item]));
   return serverId;
 }
 
@@ -383,7 +358,7 @@ export async function updateServerStatus(serverId, status) {
   await getDB();
   if (status === 'in_progress') {
     run(`UPDATE patch_servers SET status=?, started_at=datetime('now') WHERE id=?`, [status, serverId]);
-  } else if (status === 'completed' || status === 'failed') {
+  } else if (['completed','failed'].includes(status)) {
     run(`UPDATE patch_servers SET status=?, completed_at=datetime('now') WHERE id=?`, [status, serverId]);
   } else {
     run(`UPDATE patch_servers SET status=? WHERE id=?`, [status, serverId]);
@@ -396,7 +371,6 @@ export async function removeServer(serverId) {
   run(`DELETE FROM patch_servers WHERE id=?`, [serverId]);
 }
 
-// Checklist
 export async function toggleChecklistItem(checklistId, checked, checkedBy) {
   await getDB();
   if (checked) {
@@ -406,7 +380,6 @@ export async function toggleChecklistItem(checklistId, checked, checkedBy) {
   }
 }
 
-// Team
 export async function addTeamMember(runbookId, data) {
   await getDB();
   run(`INSERT INTO patch_team (runbook_id,name,role,email,phone) VALUES (?,?,?,?,?)`,
@@ -418,14 +391,35 @@ export async function removeTeamMember(memberId) {
   run(`DELETE FROM patch_team WHERE id=?`, [memberId]);
 }
 
-// Patch stats
 export async function getPatchStats() {
   await getDB();
   return {
-    total:       query(`SELECT COUNT(*) as n FROM patch_runbooks`)[0]?.n || 0,
-    scheduled:   query(`SELECT COUNT(*) as n FROM patch_runbooks WHERE status='scheduled'`)[0]?.n || 0,
-    in_progress: query(`SELECT COUNT(*) as n FROM patch_runbooks WHERE status='in_progress'`)[0]?.n || 0,
-    completed:   query(`SELECT COUNT(*) as n FROM patch_runbooks WHERE status='completed'`)[0]?.n || 0,
+    total:         query(`SELECT COUNT(*) as n FROM patch_runbooks`)[0]?.n || 0,
+    scheduled:     query(`SELECT COUNT(*) as n FROM patch_runbooks WHERE status='scheduled'`)[0]?.n || 0,
+    in_progress:   query(`SELECT COUNT(*) as n FROM patch_runbooks WHERE status='in_progress'`)[0]?.n || 0,
+    completed:     query(`SELECT COUNT(*) as n FROM patch_runbooks WHERE status='completed'`)[0]?.n || 0,
     servers_total: query(`SELECT COUNT(*) as n FROM patch_servers`)[0]?.n || 0,
   };
+}
+
+// Backfill checklists for servers that were added before templates were seeded
+export async function backfillChecklists() {
+  await getDB();
+  // Find servers with no checklist items at all
+  const servers = query(`
+    SELECT ps.id FROM patch_servers ps
+    WHERE NOT EXISTS (
+      SELECT 1 FROM patch_checklists pc WHERE pc.server_id = ps.id
+    )
+  `);
+  const pre  = query(`SELECT * FROM patch_checklist_templates WHERE phase='pre'`);
+  const post = query(`SELECT * FROM patch_checklist_templates WHERE phase='post'`);
+  let count = 0;
+  servers.forEach(srv => {
+    pre.forEach(t  => run(`INSERT INTO patch_checklists (server_id,phase,item) VALUES (?,?,?)`, [srv.id, 'pre',  t.item]));
+    post.forEach(t => run(`INSERT INTO patch_checklists (server_id,phase,item) VALUES (?,?,?)`, [srv.id, 'post', t.item]));
+    count++;
+  });
+  console.log(`✅ Backfilled checklists for ${count} server(s)`);
+  return count;
 }

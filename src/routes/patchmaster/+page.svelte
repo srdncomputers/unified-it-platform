@@ -2,19 +2,18 @@
   import { onMount } from 'svelte';
 
   // ── STATE ─────────────────────────────────────────────────
-  let activeView  = $state('list');       // list | runbook
-  let activeTab   = $state('dashboard'); // dashboard | servers | team | checklist
+  let activeView  = $state('list');
+  let activeTab   = $state('dashboard');
   let loading     = $state(true);
   let saving      = $state(false);
   let showModal   = $state('');
   let form        = $state({});
   let now         = $state(new Date());
 
-  // Data
   let runbooks    = $state([]);
   let stats       = $state({ total:0, scheduled:0, in_progress:0, completed:0, servers_total:0 });
-  let currentRB   = $state(null);   // active runbook detail
-  let inventory   = $state([]);     // VMs from assessment
+  let currentRB   = $state(null);
+  let inventory   = $state([]);
 
   onMount(async () => {
     const t = setInterval(() => now = new Date(), 1000);
@@ -37,15 +36,25 @@
     loading = false;
   }
 
+  // Opens a runbook for the first time — resets tab to dashboard
   async function loadRunbook(id) {
     loading = true;
     try {
       const data = await fetch(`/api/patch?action=runbook&id=${id}`).then(r => r.json());
-      currentRB = data;
+      currentRB  = data;
       activeView = 'runbook';
-      activeTab  = 'dashboard';
+      activeTab  = 'dashboard';   // only reset tab when first opening
     } catch(e) { console.error(e); }
     loading = false;
+  }
+
+  // Silently refreshes current runbook data WITHOUT changing activeTab or activeView
+  async function refreshRunbook() {
+    if (!currentRB?.id) return;
+    try {
+      const data = await fetch(`/api/patch?action=runbook&id=${currentRB.id}`).then(r => r.json());
+      currentRB = data;           // update data only — tab stays where it is
+    } catch(e) { console.error(e); }
   }
 
   async function apiPost(body) {
@@ -73,7 +82,7 @@
   async function saveRunbookEdit() {
     if (!form.name?.trim()) return;
     await apiPost({ action:'update_runbook', id: currentRB.id, data: { ...currentRB, ...form } });
-    await loadRunbook(currentRB.id);
+    await refreshRunbook();   // ← stay on current tab
     closeModal();
   }
 
@@ -89,19 +98,19 @@
   async function addServer() {
     if (!form.server_name?.trim()) return;
     await apiPost({ action:'add_server', runbook_id: currentRB.id, data: form });
-    await loadRunbook(currentRB.id);
+    await refreshRunbook();   // ← stay on servers tab
     closeModal();
   }
 
   async function removeServer(serverId) {
     if (!confirm('Remove this server from the runbook?')) return;
     await apiPost({ action:'remove_server', server_id: serverId });
-    await loadRunbook(currentRB.id);
+    await refreshRunbook();   // ← stay on servers tab
   }
 
   async function updateStatus(serverId, status) {
     await apiPost({ action:'update_server_status', server_id: serverId, status });
-    await loadRunbook(currentRB.id);
+    await refreshRunbook();   // ← stay on servers tab
   }
 
   async function moveSeq(server, direction) {
@@ -114,26 +123,26 @@
       apiPost({ action:'update_server_sequence', server_id: server.id,    sequence_no: swapWith.sequence_no }),
       apiPost({ action:'update_server_sequence', server_id: swapWith.id,  sequence_no: server.sequence_no }),
     ]);
-    await loadRunbook(currentRB.id);
+    await refreshRunbook();   // ← stay on servers tab
   }
 
   // ── CHECKLIST ─────────────────────────────────────────────
   async function toggleCheck(checklistId, checked) {
     await apiPost({ action:'toggle_checklist', checklist_id: checklistId, checked, checked_by: 'Administrator' });
-    await loadRunbook(currentRB.id);
+    await refreshRunbook();   // ← stay on checklist tab
   }
 
   // ── TEAM ──────────────────────────────────────────────────
   async function addMember() {
     if (!form.name?.trim()) return;
     await apiPost({ action:'add_team_member', runbook_id: currentRB.id, data: form });
-    await loadRunbook(currentRB.id);
+    await refreshRunbook();   // ← stay on team tab
     closeModal();
   }
 
   async function removeMember(memberId) {
     await apiPost({ action:'remove_team_member', member_id: memberId });
-    await loadRunbook(currentRB.id);
+    await refreshRunbook();   // ← stay on team tab
   }
 
   // ── MODAL ─────────────────────────────────────────────────
@@ -164,7 +173,6 @@
   };
   const PATCH_TYPES = ['weekend','quarterly','monthly','emergency','scheduled'];
 
-  // Derived stats for current runbook
   let rbStats = $derived(currentRB ? {
     total:     currentRB.servers?.length || 0,
     completed: currentRB.servers?.filter(s => s.status === 'completed').length || 0,
@@ -181,7 +189,6 @@
   );
 </script>
 
-<!-- ══ ROOT ═══════════════════════════════════════════════ -->
 <div class="pm-root">
 
   <!-- TOPBAR -->
@@ -211,6 +218,7 @@
 
     <div class="pm-topbar-right">
       <span class="pm-clock">🕐 {hhmm(now)}</span>
+      {#if saving}<span class="pm-saving-indicator">💾</span>{/if}
       {#if activeView === 'list'}
         <button class="pm-btn-primary" onclick={() => openModal('create')}>＋ New Runbook</button>
       {:else if currentRB}
@@ -224,8 +232,6 @@
 
     <!-- ══ LIST VIEW ════════════════════════════════════════ -->
     {#if activeView === 'list'}
-
-      <!-- Global stats -->
       <div class="pm-stat-row">
         {#each [
           ['📋','Total Runbooks', stats.total,       '#60A5FA'],
@@ -263,9 +269,7 @@
                 </span>
               </div>
               <div class="pm-rb-name">{rb.name}</div>
-              {#if rb.description}
-                <div class="pm-rb-desc">{rb.description}</div>
-              {/if}
+              {#if rb.description}<div class="pm-rb-desc">{rb.description}</div>{/if}
               <div class="pm-rb-meta">
                 <span>📅 {fmtDate(rb.scheduled_date)}</span>
                 <span>🕐 {rb.scheduled_time || '—'}</span>
@@ -286,14 +290,13 @@
     <!-- ══ RUNBOOK DETAIL VIEW ══════════════════════════════ -->
     {:else if activeView === 'runbook' && currentRB}
 
-      <!-- Sub-tabs -->
       <nav class="pm-subtabs">
         {#each [['dashboard','📊 Dashboard'],['servers','🖥️ Servers & Sequence'],['checklist','✅ Checklists'],['team','👥 Team']] as [id,label]}
           <button class="pm-subtab" class:active={activeTab===id} onclick={() => activeTab=id}>{label}</button>
         {/each}
       </nav>
 
-      <!-- ── DASHBOARD TAB ────────────────────────────────── -->
+      <!-- DASHBOARD -->
       {#if activeTab === 'dashboard'}
         <div class="pm-stat-row">
           <div class="pm-stat-card">
@@ -303,10 +306,10 @@
             <div class="pm-mini-bar"><div style="width:{rbStats.pct}%;background:#22C55E;height:100%;border-radius:999px;transition:width .4s"></div></div>
           </div>
           {#each [
-            ['🖥️', rbStats.total,     'Total Servers',  '#94A3B8'],
-            ['✅', rbStats.completed, 'Completed',       '#4ADE80'],
-            ['⚡', rbStats.active,    'In Progress',     '#FCD34D'],
-            ['❌', rbStats.failed,    'Failed',          '#F87171'],
+            ['🖥️', rbStats.total,     'Total Servers', '#94A3B8'],
+            ['✅', rbStats.completed, 'Completed',      '#4ADE80'],
+            ['⚡', rbStats.active,    'In Progress',    '#FCD34D'],
+            ['❌', rbStats.failed,    'Failed',         '#F87171'],
           ] as [icon,val,label,color]}
             <div class="pm-stat-card">
               <div class="pm-stat-icon">{icon}</div>
@@ -316,7 +319,6 @@
           {/each}
         </div>
 
-        <!-- Runbook info -->
         <div class="pm-info-grid">
           <div class="pm-info-card">
             <div class="pm-info-title">📋 Runbook Details</div>
@@ -348,7 +350,6 @@
           </div>
         </div>
 
-        <!-- Sequence overview -->
         <div class="pm-section-card">
           <div class="pm-section-hdr">
             <span>🔢 Patch Sequence</span>
@@ -360,24 +361,18 @@
                 <div class="pm-seq-num" style="background:{SERVER_STATUS[srv.status]?.color}">{srv.sequence_no}</div>
                 <div class="pm-seq-name">{srv.server_name}</div>
                 <div class="pm-seq-who">{srv.assigned_to || '—'}</div>
-                <div class="pm-seq-status" style="color:{SERVER_STATUS[srv.status]?.color}">
-                  {SERVER_STATUS[srv.status]?.label}
-                </div>
+                <div class="pm-seq-status" style="color:{SERVER_STATUS[srv.status]?.color}">{SERVER_STATUS[srv.status]?.label}</div>
               </div>
-              {#if i < sortedServers.length - 1}
-                <div class="pm-seq-arrow">→</div>
-              {/if}
+              {#if i < sortedServers.length - 1}<div class="pm-seq-arrow">→</div>{/if}
             {/each}
-            {#if !sortedServers.length}
-              <div class="pm-empty-small">No servers — add them in the Servers tab</div>
-            {/if}
+            {#if !sortedServers.length}<div class="pm-empty-small">No servers — add them in the Servers tab</div>{/if}
           </div>
         </div>
 
-      <!-- ── SERVERS TAB ───────────────────────────────────── -->
+      <!-- SERVERS -->
       {:else if activeTab === 'servers'}
         <div class="pm-toolbar">
-          <div class="pm-toolbar-info">🔢 Manage server sequence, assignment and status</div>
+          <div class="pm-toolbar-info">🔢 Drag ▲▼ to reorder · Change status via dropdown</div>
           <button class="pm-btn-primary" onclick={() => openModal('add-server')}>＋ Add Server</button>
         </div>
 
@@ -391,15 +386,7 @@
           <div class="pm-server-table-wrap">
             <table class="pm-table">
               <thead>
-                <tr>
-                  <th>SEQ</th>
-                  <th>Server</th>
-                  <th>Platform</th>
-                  <th>Assigned To</th>
-                  <th>Est. Time</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
+                <tr><th>SEQ</th><th>Server</th><th>Platform</th><th>Assigned To</th><th>Est. Time</th><th>Status</th><th></th></tr>
               </thead>
               <tbody>
                 {#each sortedServers as srv}
@@ -408,8 +395,8 @@
                       <div class="pm-seq-cell">
                         <div class="pm-seq-badge">{srv.sequence_no}</div>
                         <div class="pm-seq-btns">
-                          <button class="pm-seq-btn" onclick={() => moveSeq(srv, 'up')} title="Move up">▲</button>
-                          <button class="pm-seq-btn" onclick={() => moveSeq(srv, 'down')} title="Move down">▼</button>
+                          <button class="pm-seq-btn" onclick={() => moveSeq(srv, 'up')}>▲</button>
+                          <button class="pm-seq-btn" onclick={() => moveSeq(srv, 'down')}>▼</button>
                         </div>
                       </div>
                     </td>
@@ -437,7 +424,7 @@
                       </select>
                     </td>
                     <td>
-                      <button class="pm-del-btn" onclick={() => removeServer(srv.id)} title="Remove">🗑</button>
+                      <button class="pm-del-btn" onclick={() => removeServer(srv.id)}>🗑</button>
                     </td>
                   </tr>
                 {/each}
@@ -446,13 +433,13 @@
           </div>
         {/if}
 
-      <!-- ── CHECKLIST TAB ─────────────────────────────────── -->
+      <!-- CHECKLISTS -->
       {:else if activeTab === 'checklist'}
         {#if sortedServers.length === 0}
           <div class="pm-empty-state">
             <div class="pm-empty-icon">✅</div>
             <div class="pm-empty-title">No servers added yet</div>
-            <div class="pm-empty-sub">Add servers first, checklists are auto-generated</div>
+            <div class="pm-empty-sub">Add servers first — checklists are auto-generated</div>
           </div>
         {:else}
           <div class="pm-checklist-grid">
@@ -471,14 +458,10 @@
                       <input type="checkbox" checked={!!item.checked}
                         onchange={(e) => toggleCheck(item.id, e.target.checked)}/>
                       <span class="pm-check-text">{item.item}</span>
-                      {#if item.checked_by}
-                        <span class="pm-check-by">✓ {item.checked_by}</span>
-                      {/if}
+                      {#if item.checked_by}<span class="pm-check-by">✓ {item.checked_by}</span>{/if}
                     </label>
                   {/each}
-                  {#if !srv.pre_checks?.length}
-                    <div class="pm-empty-small">No pre-checks</div>
-                  {/if}
+                  {#if !srv.pre_checks?.length}<div class="pm-empty-small">No pre-checks</div>{/if}
                 </div>
 
                 <div class="pm-phase-block">
@@ -488,21 +471,17 @@
                       <input type="checkbox" checked={!!item.checked}
                         onchange={(e) => toggleCheck(item.id, e.target.checked)}/>
                       <span class="pm-check-text">{item.item}</span>
-                      {#if item.checked_by}
-                        <span class="pm-check-by">✓ {item.checked_by}</span>
-                      {/if}
+                      {#if item.checked_by}<span class="pm-check-by">✓ {item.checked_by}</span>{/if}
                     </label>
                   {/each}
-                  {#if !srv.post_checks?.length}
-                    <div class="pm-empty-small">No post-checks</div>
-                  {/if}
+                  {#if !srv.post_checks?.length}<div class="pm-empty-small">No post-checks</div>{/if}
                 </div>
               </div>
             {/each}
           </div>
         {/if}
 
-      <!-- ── TEAM TAB ──────────────────────────────────────── -->
+      <!-- TEAM -->
       {:else if activeTab === 'team'}
         <div class="pm-toolbar">
           <div class="pm-toolbar-info">👥 Manage team members for this runbook</div>
@@ -535,7 +514,6 @@
     {/if}
   </main>
 
-  <!-- FOOTER -->
   <footer class="pm-footer">
     <span>SRDN · PatchMaster v1.0</span>
     {#if saving}<span class="pm-saving">💾 Saving...</span>{/if}
@@ -543,28 +521,27 @@
   </footer>
 </div>
 
-<!-- ══ MODALS ════════════════════════════════════════════ -->
+<!-- MODALS -->
 {#if showModal}
   <div class="pm-overlay" onclick={closeModal}>
     <div class="pm-modal" onclick={(e) => e.stopPropagation()}>
       <div class="pm-modal-hdr">
         <span>
-          {showModal==='create'       ? '📋 New Runbook'   :
-           showModal==='edit-rb'      ? '✏️ Edit Runbook'  :
-           showModal==='add-server'   ? '🖥️ Add Server'    :
-           showModal==='add-member'   ? '👤 Add Member'    : ''}
+          {showModal==='create'     ? '📋 New Runbook'  :
+           showModal==='edit-rb'    ? '✏️ Edit Runbook' :
+           showModal==='add-server' ? '🖥️ Add Server'   :
+           showModal==='add-member' ? '👤 Add Member'   : ''}
         </span>
         <button class="pm-modal-close" onclick={closeModal}>✕</button>
       </div>
       <div class="pm-modal-body">
 
-        <!-- CREATE / EDIT RUNBOOK -->
         {#if showModal==='create' || showModal==='edit-rb'}
           <div class="pm-fg"><label>Runbook Name *</label>
             <input bind:value={form.name} placeholder="Q1 2025 Weekend Patching"/>
           </div>
           <div class="pm-fg"><label>Description</label>
-            <textarea bind:value={form.description} rows="2" placeholder="Brief description of this patch window..."></textarea>
+            <textarea bind:value={form.description} rows="2" placeholder="Brief description..."></textarea>
           </div>
           <div class="pm-form2">
             <div class="pm-fg"><label>Patch Type</label>
@@ -607,7 +584,6 @@
             {showModal==='create' ? 'Create Runbook' : 'Save Changes'}
           </button>
 
-        <!-- ADD SERVER -->
         {:else if showModal==='add-server'}
           {#if inventory.length > 0}
             <div class="pm-fg"><label>Pick from Inventory (optional)</label>
@@ -629,10 +605,8 @@
           <div class="pm-form2">
             <div class="pm-fg"><label>Platform</label>
               <select bind:value={form.platform}>
-                <option value="azure">Azure</option>
-                <option value="aws">AWS</option>
-                <option value="gcp">GCP</option>
-                <option value="on-prem">On-Premises</option>
+                <option value="azure">Azure</option><option value="aws">AWS</option>
+                <option value="gcp">GCP</option><option value="on-prem">On-Premises</option>
               </select>
             </div>
             <div class="pm-fg"><label>Resource Group</label>
@@ -652,7 +626,6 @@
           </div>
           <button class="pm-modal-btn" onclick={addServer}>Add Server</button>
 
-        <!-- ADD MEMBER -->
         {:else if showModal==='add-member'}
           <div class="pm-fg"><label>Full Name *</label>
             <input bind:value={form.name} placeholder="Rupesh Sinha"/>
@@ -679,8 +652,6 @@
 <style>
   :global(body) { margin:0; }
   .pm-root { display:flex; flex-direction:column; min-height:100vh; background:#0A1628; color:#CBD5E1; font-family:'Inter',system-ui,sans-serif; font-size:13px; }
-
-  /* TOPBAR */
   .pm-topbar { height:58px; background:#0D1F3C; border-bottom:1px solid #1E3A5F; display:flex; align-items:center; padding:0 20px; gap:16px; position:sticky; top:0; z-index:50; }
   .pm-brand { display:flex; align-items:center; gap:10px; flex-shrink:0; }
   .pm-brand-icon { width:36px; height:36px; background:#1D4ED820; border:1px solid #1D4ED840; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; }
@@ -695,25 +666,19 @@
   .pm-rb-status-pill { font-size:9px; font-weight:700; padding:2px 8px; border-radius:999px; border:1px solid; letter-spacing:.06em; }
   .pm-topbar-right { display:flex; align-items:center; gap:8px; flex-shrink:0; }
   .pm-clock { font-size:11px; color:#475569; font-family:monospace; }
-
-  /* MAIN */
+  .pm-saving-indicator { font-size:14px; animation:blink 1s ease-in-out infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
   .pm-main { flex:1; padding:20px; display:flex; flex-direction:column; gap:16px; max-width:1400px; width:100%; margin:0 auto; box-sizing:border-box; }
-
-  /* SUBTABS */
   .pm-subtabs { display:flex; gap:4px; background:#0D1F3C; border:1px solid #1E3A5F; border-radius:10px; padding:4px; align-self:flex-start; }
   .pm-subtab { padding:6px 16px; border-radius:7px; border:none; background:transparent; font-family:inherit; font-size:12px; font-weight:500; color:#64748B; cursor:pointer; transition:all .15s; white-space:nowrap; }
   .pm-subtab:hover { color:#CBD5E1; }
   .pm-subtab.active { background:#1D4ED8; color:#fff; font-weight:700; }
-
-  /* STAT CARDS */
   .pm-stat-row { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; }
   .pm-stat-card { background:#0D1F3C; border:1px solid #1E3A5F; border-radius:12px; padding:16px; text-align:center; }
   .pm-stat-icon { font-size:20px; margin-bottom:6px; }
   .pm-stat-val { font-size:26px; font-weight:800; line-height:1; margin-bottom:4px; }
   .pm-stat-label { font-size:10px; color:#64748B; font-weight:600; text-transform:uppercase; letter-spacing:.05em; }
   .pm-mini-bar { height:4px; background:#1E3A5F; border-radius:999px; margin-top:8px; overflow:hidden; }
-
-  /* RUNBOOK LIST */
   .pm-rb-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; }
   .pm-rb-card { background:#0D1F3C; border:1px solid #1E3A5F; border-radius:12px; padding:18px; cursor:pointer; transition:all .15s; display:flex; flex-direction:column; gap:10px; }
   .pm-rb-card:hover { border-color:#1D4ED8; transform:translateY(-2px); box-shadow:0 8px 24px #00000040; }
@@ -727,8 +692,6 @@
   .pm-rb-chips { display:flex; gap:6px; }
   .pm-chip { font-size:10px; background:#1E3A5F; color:#94A3B8; padding:2px 8px; border-radius:4px; }
   .pm-rb-by { font-size:10px; color:#475569; }
-
-  /* INFO GRID */
   .pm-info-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
   .pm-info-card { background:#0D1F3C; border:1px solid #1E3A5F; border-radius:12px; padding:16px; }
   .pm-info-title { font-size:12px; font-weight:700; color:#94A3B8; margin-bottom:12px; text-transform:uppercase; letter-spacing:.06em; }
@@ -737,15 +700,11 @@
   .pm-info-row:last-child { border:none; }
   .pm-info-row span:first-child { color:#64748B; }
   .pm-info-val { font-weight:600; color:#CBD5E1; }
-
-  /* TEAM MINI */
   .pm-team-mini { display:flex; flex-direction:column; gap:6px; }
   .pm-member-chip { display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid #1E3A5F30; }
   .pm-member-chip:last-child { border:none; }
   .pm-member-name { font-size:12px; font-weight:600; color:#CBD5E1; }
   .pm-member-role { font-size:10px; color:#64748B; }
-
-  /* SEQUENCE FLOW */
   .pm-section-card { background:#0D1F3C; border:1px solid #1E3A5F; border-radius:12px; }
   .pm-section-hdr { display:flex; align-items:center; justify-content:space-between; padding:14px 16px; border-bottom:1px solid #1E3A5F; font-size:13px; font-weight:700; color:#94A3B8; }
   .pm-sequence-flow { display:flex; align-items:center; gap:8px; padding:16px; overflow-x:auto; flex-wrap:wrap; }
@@ -755,8 +714,6 @@
   .pm-seq-who { font-size:10px; color:#64748B; margin-top:3px; }
   .pm-seq-status { font-size:9px; font-weight:700; margin-top:4px; text-transform:uppercase; letter-spacing:.05em; }
   .pm-seq-arrow { font-size:16px; color:#1E3A5F; flex-shrink:0; }
-
-  /* SERVER TABLE */
   .pm-server-table-wrap { background:#0D1F3C; border:1px solid #1E3A5F; border-radius:12px; overflow:hidden; }
   .pm-table { width:100%; border-collapse:collapse; }
   .pm-table thead tr { background:#0A1628; border-bottom:1px solid #1E3A5F; }
@@ -779,8 +736,6 @@
   .pm-status-select { background:#0A1628; border:1px solid #1E3A5F; border-radius:6px; font-family:inherit; font-size:11px; font-weight:700; padding:4px 8px; cursor:pointer; outline:none; }
   .pm-del-btn { background:none; border:none; cursor:pointer; font-size:14px; padding:4px 8px; border-radius:6px; transition:background .1s; }
   .pm-del-btn:hover { background:#EF444420; }
-
-  /* CHECKLIST */
   .pm-checklist-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:14px; }
   .pm-checklist-card { background:#0D1F3C; border:1px solid #1E3A5F; border-radius:12px; overflow:hidden; }
   .pm-checklist-hdr { display:flex; align-items:center; gap:8px; padding:12px 14px; background:#0A1628; border-bottom:1px solid #1E3A5F; }
@@ -791,14 +746,12 @@
   .pm-phase-label { font-size:9px; font-weight:700; letter-spacing:.08em; margin-bottom:8px; }
   .pm-phase-pre { color:#60A5FA; }
   .pm-phase-post { color:#4ADE80; }
-  .pm-check-row { display:flex; align-items:flex-start; gap:8px; padding:5px 0; cursor:pointer; border-radius:4px; padding:4px 6px; transition:background .1s; }
+  .pm-check-row { display:flex; align-items:flex-start; gap:8px; padding:4px 6px; cursor:pointer; border-radius:4px; transition:background .1s; }
   .pm-check-row:hover { background:#1E3A5F30; }
   .pm-check-row.checked .pm-check-text { text-decoration:line-through; color:#475569; }
   .pm-check-text { font-size:11px; color:#CBD5E1; flex:1; line-height:1.4; }
   .pm-check-by { font-size:9px; color:#4ADE80; flex-shrink:0; }
   .pm-check-row input[type=checkbox] { accent-color:#22C55E; margin-top:2px; flex-shrink:0; }
-
-  /* TEAM */
   .pm-team-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px; }
   .pm-team-card { background:#0D1F3C; border:1px solid #1E3A5F; border-radius:12px; padding:16px; display:flex; align-items:center; gap:12px; }
   .pm-team-avatar { width:42px; height:42px; border-radius:50%; background:#1D4ED820; border:2px solid #1D4ED840; display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:700; color:#60A5FA; flex-shrink:0; }
@@ -806,15 +759,9 @@
   .pm-team-name { font-size:13px; font-weight:700; color:#F1F5F9; }
   .pm-team-role { font-size:11px; color:#64748B; }
   .pm-team-contact { font-size:10px; color:#475569; margin-top:2px; }
-
-  /* TOOLBAR */
   .pm-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .pm-toolbar-info { font-size:12px; color:#64748B; }
-
-  /* AVATAR */
   .pm-avatar-sm { width:26px; height:26px; border-radius:50%; background:#1E3A5F; display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:700; color:#CBD5E1; flex-shrink:0; }
-
-  /* BUTTONS */
   .pm-btn-primary { background:#1D4ED8; color:#fff; border:none; border-radius:8px; padding:8px 16px; font-family:inherit; font-size:12px; font-weight:700; cursor:pointer; transition:opacity .15s; white-space:nowrap; }
   .pm-btn-primary:hover { opacity:.85; }
   .pm-btn-outline { background:#0D1F3C; border:1px solid #1E3A5F; color:#94A3B8; border-radius:8px; padding:7px 14px; font-family:inherit; font-size:12px; cursor:pointer; transition:all .15s; }
@@ -823,8 +770,6 @@
   .pm-btn-sm { background:#1E3A5F; border:1px solid #1E3A5F; border-radius:6px; padding:4px 10px; font-family:inherit; font-size:11px; color:#94A3B8; cursor:pointer; }
   .pm-btn-sm:hover { color:#F1F5F9; }
   .pm-mt { margin-top:8px; }
-
-  /* MODAL */
   .pm-overlay { position:fixed; inset:0; background:rgba(0,0,0,.7); backdrop-filter:blur(4px); z-index:100; display:flex; align-items:center; justify-content:center; padding:20px; }
   .pm-modal { background:#0D1F3C; border:1px solid #1E3A5F; border-radius:14px; width:100%; max-width:500px; max-height:90vh; overflow-y:auto; box-shadow:0 24px 80px rgba(0,0,0,.6); }
   .pm-modal-hdr { display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid #1E3A5F; font-size:14px; font-weight:700; color:#F1F5F9; }
@@ -842,8 +787,6 @@
   .pm-divider { text-align:center; font-size:10px; color:#475569; margin:6px 0 10px; position:relative; }
   .pm-divider::before,.pm-divider::after { content:''; position:absolute; top:50%; width:40%; height:1px; background:#1E3A5F; }
   .pm-divider::before { left:0; } .pm-divider::after { right:0; }
-
-  /* MISC */
   .pm-loading { text-align:center; color:#64748B; padding:40px; }
   .pm-empty-state { text-align:center; padding:60px 20px; }
   .pm-empty-icon { font-size:40px; margin-bottom:12px; }
