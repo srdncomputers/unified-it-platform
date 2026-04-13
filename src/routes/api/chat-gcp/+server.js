@@ -1,6 +1,6 @@
 import { getConnector, saveConversation, getConversations, getKnowledge } from '$lib/memory.js';
 import { listGCEInstances, listGKEClusters, listGCSBuckets, listCloudSQL, listVPCNetworks, listCloudFunctions, listCloudRunServices, listBigQueryDatasets, listPubSubTopics, listFirestoreDatabases, listServiceAccounts, listLoadBalancers, getBillingInfo, getProjectInfo } from '$lib/connectors/gcp.js';
-import { callClaude } from '$lib/claude.js';
+import { callClaude, CLAUDE_MODEL } from '$lib/claude.js';
 
 function createStream() {
   let controller;
@@ -11,205 +11,89 @@ function createStream() {
   return { stream, send, close };
 }
 
-const TOOLS = [
-  {
-    name: 'query_gcp',
-    description: `Query GCP services live. ALWAYS use this — never say you don't have access.
+const TOOLS = [{
+  name: 'query_gcp',
+  description: `Query GCP services live. ALWAYS use this.
 Actions: list_gce, list_gke, list_gcs, list_cloud_sql, list_vpcs,
 list_cloud_functions, list_cloud_run, list_bigquery, list_pubsub,
-list_firestore, list_service_accounts, list_load_balancers,
-get_billing_info, get_project_info`,
-    input_schema: {
-      type: 'object',
-      properties: {
-        action: { type: 'string' },
-        region: { type: 'string' }
-      },
-      required: ['action']
-    }
-  }
-];
+list_firestore, list_service_accounts, list_load_balancers, get_billing_info, get_project_info`,
+  input_schema: { type:'object', properties:{ action:{type:'string'}, region:{type:'string'} }, required:['action'] }
+}];
 
 async function executeGCPQuery(action, input, creds, send) {
   switch(action) {
-    case 'list_gce':
-      send('status', { icon:'📡', text:'Querying Compute Engine instances...' });
-      const gce = await listGCEInstances(creds);
-      send('status', { icon:'✅', text:`Found ${gce.instances?.length||0} GCE instance(s)` });
-      return gce;
-    case 'list_gke':
-      send('status', { icon:'☸️', text:'Querying GKE clusters...' });
-      const gke = await listGKEClusters(creds);
-      send('status', { icon:'✅', text:`Found ${gke.clusters?.length||0} GKE cluster(s)` });
-      return gke;
-    case 'list_gcs':
-      send('status', { icon:'💾', text:'Querying Cloud Storage buckets...' });
-      const gcs = await listGCSBuckets(creds);
-      send('status', { icon:'✅', text:`Found ${gcs.buckets?.length||0} bucket(s)` });
-      return gcs;
-    case 'list_cloud_sql':
-      send('status', { icon:'🗄️', text:'Querying Cloud SQL instances...' });
-      const sql = await listCloudSQL(creds);
-      send('status', { icon:'✅', text:`Found ${sql.instances?.length||0} Cloud SQL instance(s)` });
-      return sql;
-    case 'list_vpcs':
-      send('status', { icon:'🌐', text:'Querying VPC Networks...' });
-      const vpcs = await listVPCNetworks(creds);
-      send('status', { icon:'✅', text:`Found ${vpcs.networks?.length||0} VPC(s)` });
-      return vpcs;
-    case 'list_cloud_functions':
-      send('status', { icon:'⚡', text:'Querying Cloud Functions...' });
-      const fns = await listCloudFunctions(creds);
-      send('status', { icon:'✅', text:`Found ${fns.functions?.length||0} function(s)` });
-      return fns;
-    case 'list_cloud_run':
-      send('status', { icon:'🏃', text:'Querying Cloud Run services...' });
-      const run = await listCloudRunServices(creds);
-      send('status', { icon:'✅', text:`Found ${run.services?.length||0} Cloud Run service(s)` });
-      return run;
-    case 'list_bigquery':
-      send('status', { icon:'📊', text:'Querying BigQuery datasets...' });
-      const bq = await listBigQueryDatasets(creds);
-      send('status', { icon:'✅', text:`Found ${bq.datasets?.length||0} dataset(s)` });
-      return bq;
-    case 'list_pubsub':
-      send('status', { icon:'📨', text:'Querying Pub/Sub topics...' });
-      const ps = await listPubSubTopics(creds);
-      send('status', { icon:'✅', text:`Found ${ps.topics?.length||0} topic(s)` });
-      return ps;
-    case 'list_firestore':
-      send('status', { icon:'🔥', text:'Querying Firestore databases...' });
-      const fs = await listFirestoreDatabases(creds);
-      send('status', { icon:'✅', text:`Found ${fs.databases?.length||0} database(s)` });
-      return fs;
-    case 'list_service_accounts':
-      send('status', { icon:'🔐', text:'Querying IAM service accounts...' });
-      const sa = await listServiceAccounts(creds);
-      send('status', { icon:'✅', text:`Found ${sa.accounts?.length||0} service account(s)` });
-      return sa;
-    case 'list_load_balancers':
-      send('status', { icon:'⚖️', text:'Querying Load Balancers...' });
-      const lb = await listLoadBalancers(creds);
-      send('status', { icon:'✅', text:`Found ${lb.loadBalancers?.length||0} load balancer(s)` });
-      return lb;
-    case 'get_billing_info':
-      send('status', { icon:'💰', text:'Fetching billing info...' });
-      const billing = await getBillingInfo(creds);
-      send('status', { icon:'✅', text:'Billing info retrieved' });
-      return billing;
-    case 'get_project_info':
-      send('status', { icon:'ℹ️', text:'Fetching project info...' });
-      const proj = await getProjectInfo(creds);
-      send('status', { icon:'✅', text:`Project: ${proj.name||proj.projectId}` });
-      return proj;
-    default:
-      return { error: `Unknown action: ${action}` };
+    case 'list_gce': { send('status',{icon:'📡',text:'Querying Compute Engine...'}); const r=await listGCEInstances(creds); send('status',{icon:'✅',text:`Found ${r.instances?.length||0} VMs`}); return r; }
+    case 'list_gke': { send('status',{icon:'☸️',text:'Querying GKE...'}); const r=await listGKEClusters(creds); send('status',{icon:'✅',text:`Found ${r.clusters?.length||0} clusters`}); return r; }
+    case 'list_gcs': { send('status',{icon:'💾',text:'Querying Cloud Storage...'}); const r=await listGCSBuckets(creds); send('status',{icon:'✅',text:`Found ${r.buckets?.length||0} buckets`}); return r; }
+    case 'list_cloud_sql': { send('status',{icon:'🗄️',text:'Querying Cloud SQL...'}); const r=await listCloudSQL(creds); send('status',{icon:'✅',text:`Found ${r.instances?.length||0} instances`}); return r; }
+    case 'list_vpcs': { send('status',{icon:'🌐',text:'Querying VPCs...'}); const r=await listVPCNetworks(creds); send('status',{icon:'✅',text:`Found ${r.networks?.length||0} VPCs`}); return r; }
+    case 'list_cloud_functions': { send('status',{icon:'⚡',text:'Querying Cloud Functions...'}); const r=await listCloudFunctions(creds); send('status',{icon:'✅',text:`Found ${r.functions?.length||0} functions`}); return r; }
+    case 'list_cloud_run': { send('status',{icon:'🏃',text:'Querying Cloud Run...'}); const r=await listCloudRunServices(creds); send('status',{icon:'✅',text:`Found ${r.services?.length||0} services`}); return r; }
+    case 'list_bigquery': { send('status',{icon:'📊',text:'Querying BigQuery...'}); const r=await listBigQueryDatasets(creds); send('status',{icon:'✅',text:`Found ${r.datasets?.length||0} datasets`}); return r; }
+    case 'list_pubsub': { send('status',{icon:'📨',text:'Querying Pub/Sub...'}); const r=await listPubSubTopics(creds); send('status',{icon:'✅',text:`Found ${r.topics?.length||0} topics`}); return r; }
+    case 'list_firestore': { send('status',{icon:'🔥',text:'Querying Firestore...'}); const r=await listFirestoreDatabases(creds); send('status',{icon:'✅',text:`Found ${r.databases?.length||0} DBs`}); return r; }
+    case 'list_service_accounts': { send('status',{icon:'🔐',text:'Querying Service Accounts...'}); const r=await listServiceAccounts(creds); send('status',{icon:'✅',text:`Found ${r.accounts?.length||0} accounts`}); return r; }
+    case 'list_load_balancers': { send('status',{icon:'⚖️',text:'Querying Load Balancers...'}); const r=await listLoadBalancers(creds); send('status',{icon:'✅',text:`Found ${r.loadBalancers?.length||0} LBs`}); return r; }
+    case 'get_billing_info': { send('status',{icon:'💰',text:'Fetching billing info...'}); const r=await getBillingInfo(creds); send('status',{icon:'✅',text:'Billing info retrieved'}); return r; }
+    case 'get_project_info': { send('status',{icon:'ℹ️',text:'Fetching project info...'}); const r=await getProjectInfo(creds); send('status',{icon:'✅',text:`Project: ${r.name||r.projectId}`}); return r; }
+    default: return { error:`Unknown action: ${action}` };
   }
 }
 
 export async function POST({ request }) {
   try {
     const { messages } = await request.json();
-
     const connector = await getConnector('gcp');
     if (!connector || connector.status !== 'connected') {
       return new Response(
-        `data: ${JSON.stringify({ type:'answer', data:'❌ GCP not connected. Please connect it from the platform selector.' })}\n\ndata: ${JSON.stringify({ type:'done', data:'' })}\n\n`,
+        `data: ${JSON.stringify({ type:'answer', data:'❌ GCP not connected.' })}\n\n`,
         { headers: { 'Content-Type':'text/event-stream' } }
       );
     }
-
     const creds = JSON.parse(connector.credentials);
-    const sa = typeof creds.serviceAccount === 'string' ? JSON.parse(creds.serviceAccount) : creds.serviceAccount;
+    const sa = typeof creds.serviceAccount==='string' ? JSON.parse(creds.serviceAccount) : creds.serviceAccount;
     const projectId = creds.projectId || sa?.project_id || 'Unknown';
+    const [knowledge, recentConvs] = await Promise.all([getKnowledge('gcp'), getConversations('gcp', 5)]);
 
-    const [knowledge, recentConvs] = await Promise.all([
-      getKnowledge('gcp'), getConversations('gcp', 5)
-    ]);
-
-    const systemPrompt = `You are an expert Google Cloud Platform architect AI agent for the SRDN Unified IT Intelligence Platform.
-You have LIVE access to GCP project: ${projectId}
-
-KNOWLEDGE BASE:
-${knowledge.length>0 ? knowledge.map(k=>`  [${k.priority.toUpperCase()}] ${k.title}: ${k.content}`).join('\n') : '  No knowledge entries yet'}
-
-RECENT HISTORY:
-${recentConvs.length>0 ? recentConvs.map(c=>`  User: ${c.user_message.substring(0,80)}\n  Agent: ${c.agent_response.substring(0,100)}`).join('\n---\n') : '  No history yet'}
-
-RULES:
-1. ALWAYS use query_gcp — NEVER say "I don't have access"
-2. Use real data from API responses
-3. Format clearly with emojis ✅ ⚠️ ❌`;
+    const systemPrompt = `You are an expert GCP architect AI agent for SRDN Unified IT Intelligence Platform.
+Project: ${projectId}
+KNOWLEDGE: ${knowledge.length>0 ? knowledge.map(k=>`[${k.priority.toUpperCase()}] ${k.title}: ${k.content}`).join(' | ') : 'None'}
+RULES: Always use query_gcp. Format with ✅ ⚠️ ❌`;
 
     const { stream, send, close } = createStream();
-
     (async () => {
       try {
         send('status', { icon:'🤖', text:'GCP Agent starting...' });
         let currentMessages = [...messages];
         let iterations = 0;
-
         while (iterations < 8) {
           iterations++;
           send('status', { icon:'🔗', text:'Calling AI Agent...' });
-
-          // ── callClaude with auto-retry on 529 overload ──
-          const data = await callClaude({
-            model: 'claude-sonnet-4-20250514',
-            max_tokens: 4096,
-            system: systemPrompt,
-            tools: TOOLS,
-            messages: currentMessages
-          }, send);
-
+          const data = await callClaude({ model:CLAUDE_MODEL, max_tokens:4096, system:systemPrompt, tools:TOOLS, messages:currentMessages }, send);
           if (data.error) { send('error', data.error.message); close(); return; }
-
           if (data.stop_reason==='end_turn' || !data.content?.some(c=>c.type==='tool_use')) {
             const text = data.content?.find(c=>c.type==='text')?.text || 'Done.';
             const userMsg = messages[messages.length-1]?.content;
             if (typeof userMsg==='string') await saveConversation('gcp', userMsg, text);
-            send('answer', text);
-            close();
-            return;
+            send('answer', text); close(); return;
           }
-
           currentMessages = [...currentMessages, { role:'assistant', content:data.content }];
           const toolResults = [];
-
           for (const block of data.content) {
             if (block.type === 'tool_use') {
               send('tool', { name:block.name, action:block.input?.action||'' });
-              let result;
-              if (block.name === 'query_gcp') {
-                result = await executeGCPQuery(block.input.action, block.input, creds, send);
-              } else {
-                result = { error: `Unknown tool: ${block.name}` };
-              }
+              const result = block.name==='query_gcp' ? await executeGCPQuery(block.input.action, block.input, creds, send) : { error:`Unknown tool` };
               toolResults.push({ type:'tool_result', tool_use_id:block.id, content:JSON.stringify(result,null,2) });
             }
           }
-
           currentMessages = [...currentMessages, { role:'user', content:toolResults }];
           send('status', { icon:'⚙️', text:'Processing results...' });
         }
-
-        send('answer', 'Reached max steps. Please try a more specific question.');
-        close();
-      } catch(e) {
-        console.error('GCP chat error:', e.message);
-        send('error', e.message);
-        close();
-      }
+        send('answer', 'Reached max steps.'); close();
+      } catch(e) { send('error', e.message); close(); }
     })();
-
-    return new Response(stream, {
-      headers: { 'Content-Type':'text/event-stream', 'Cache-Control':'no-cache', 'Connection':'keep-alive' }
-    });
-
+    return new Response(stream, { headers:{ 'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive' } });
   } catch(e) {
-    return new Response(
-      `data: ${JSON.stringify({ type:'error', data:e.message })}\n\n`,
-      { headers: { 'Content-Type':'text/event-stream' } }
-    );
+    return new Response(`data: ${JSON.stringify({ type:'error', data:e.message })}\n\n`, { headers:{ 'Content-Type':'text/event-stream' } });
   }
 }

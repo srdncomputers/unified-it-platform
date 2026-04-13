@@ -29,7 +29,6 @@ export async function callClaude(body, send = null, maxRetries = 4) {
         await new Promise(r => setTimeout(r, wait));
         continue;
       }
-      // All retries exhausted
       throw new Error('Anthropic API is temporarily overloaded. Please try again in a minute.');
     }
 
@@ -43,6 +42,14 @@ export async function callClaude(body, send = null, maxRetries = 4) {
       throw new Error('API rate limit reached. Please wait a moment and try again.');
     }
 
+    // Log unexpected errors for debugging
+    if (!res.ok) {
+      console.error(`Anthropic API error ${res.status}:`, JSON.stringify(data));
+    }
+
     return data;
   }
 }
+
+// Current best model — update here to change across all agents
+export const CLAUDE_MODEL = 'claude-sonnet-4-6';
