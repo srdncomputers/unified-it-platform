@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import PatchMaster from '$lib/PatchMaster.svelte';
 
   const PLATFORMS = [
     {
@@ -77,12 +78,13 @@
     },
   ];
 
-  let platforms      = $state(PLATFORMS.map(p=>({...p})));
-  let activePlatform = $state(null);
-  let activeView     = $state('dashboard');
-  let selectedPortal = $state(null);
-  let darkMode       = $state(true);
-  let currentPath    = $state('/');
+  let platforms       = $state(PLATFORMS.map(p=>({...p})));
+  let activePlatform  = $state(null);
+  let showPatchMaster = $state(false);   // ← NEW: inline PatchMaster state
+  let activeView      = $state('dashboard');
+  let selectedPortal  = $state(null);
+  let darkMode        = $state(true);
+  let currentPath     = $state('/');
 
   let connecting     = $state(false);
   let connectError   = $state('');
@@ -192,6 +194,7 @@
 
   async function openPlatform(platformId) {
     activePlatform=platforms.find(p=>p.id===platformId);
+    showPatchMaster=false;
     activeView='dashboard'; chatMessages=[];
     await loadPlatformData(platformId);
   }
@@ -397,7 +400,7 @@
     <div class="ls-section-label">☁️ Cloud</div>
     {#each platforms.filter(p=>p.tier==='cloud') as p}
       <button class="ls-item" class:ls-active={activePlatform?.id===p.id||selectedPortal===p.id} class:ls-connected={p.status==='connected'} class:ls-coming={p.status==='coming_soon'}
-        onclick={()=>{selectedPortal=p.id;if(p.status==='connected')openPlatform(p.id);else if(p.status!=='coming_soon')openConnectForm(p.id);}}>
+        onclick={()=>{selectedPortal=p.id;showPatchMaster=false;if(p.status==='connected')openPlatform(p.id);else if(p.status!=='coming_soon')openConnectForm(p.id);}}>
         <span class="ls-icon">{@html p.icon}</span>
         <span class="ls-label">{p.shortName}</span>
         {#if p.status==='connected'}<span class="ls-status-dot connected"></span>
@@ -417,8 +420,8 @@
 
     <!-- ── TOOLS ──────────────────────────────────────── -->
     <div class="ls-section-label" style="margin-top:16px">🔧 Tools</div>
-    <a href="/patchmaster" class="ls-item ls-tool"
-      class:ls-active={currentPath==='/patchmaster'}>
+    <button class="ls-item ls-tool" class:ls-active={showPatchMaster}
+      onclick={() => { showPatchMaster=true; activePlatform=null; selectedPortal=null; }}>
       <span class="ls-icon">
         <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="#3fb950" opacity="0.2" stroke="#3fb950" stroke-width="1.5" stroke-linejoin="round"/>
@@ -427,7 +430,7 @@
       </span>
       <span class="ls-label">PatchMaster</span>
       <span class="ls-live-dot"></span>
-    </a>
+    </button>
 
     <div class="ls-footer">
       <div class="ls-footer-item"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>Credentials stored locally</div>
@@ -437,7 +440,12 @@
 
   <!-- ══ MAIN AREA ════════════════════════════════════════ -->
   <main class="main-area">
-    {#if activePlatform}
+
+    <!-- ─── PATCHMASTER INLINE ───────────────────────────── -->
+    {#if showPatchMaster}
+      <PatchMaster embedded={true} />
+
+    {:else if activePlatform}
       <!-- ─── INNER TOPBAR ─────────────────────────────── -->
       <div class="inner-topbar">
         <div class="it-left">
@@ -885,6 +893,7 @@
   /* PatchMaster tool item */
   .ls-tool{border-left:2px solid #3fb950 !important;}
   .ls-tool .ls-label{color:#3fb950;}
+  .ls-tool.ls-active .ls-label{color:#3fb950;}
   .ls-live-dot{width:6px;height:6px;border-radius:50%;background:#3fb950;box-shadow:0 0 6px #3fb95070;animation:blink 2s ease-in-out infinite;flex-shrink:0;}
   @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 
