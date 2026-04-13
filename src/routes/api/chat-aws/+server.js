@@ -1,6 +1,6 @@
-import { env } from '$env/dynamic/private';
 import { getConnector, saveConversation, getConversations, getKnowledge, getInfraByPlatform, upsertInfra, saveAction } from '$lib/memory.js';
 import { listEC2Instances, listS3Buckets, listVPCs, listSecurityGroups, listRDSInstances, listLambdaFunctions, listEKSClusters, listCloudWatchAlarms, listIAMUsers, getAccountInfo } from '$lib/connectors/aws.js';
+import { callClaude } from '$lib/claude.js';
 
 function createStream() {
   let controller;
@@ -35,61 +35,51 @@ async function executeAWSQuery(action, input, creds, send) {
       const ec2 = await listEC2Instances(creds);
       send('status', { icon:'✅', text:`Found ${ec2.instances?.length||0} EC2 instance(s)` });
       return ec2;
-
     case 'list_s3':
       send('status', { icon:'📡', text:'Querying S3 buckets...' });
       const s3 = await listS3Buckets(creds);
       send('status', { icon:'✅', text:`Found ${s3.buckets?.length||0} S3 bucket(s)` });
       return s3;
-
     case 'list_vpcs':
       send('status', { icon:'🌐', text:'Querying VPCs...' });
       const vpcs = await listVPCs(creds);
       send('status', { icon:'✅', text:`Found ${vpcs.vpcs?.length||0} VPC(s)` });
       return vpcs;
-
     case 'list_security_groups':
       send('status', { icon:'🛡️', text:'Querying Security Groups...' });
       const sgs = await listSecurityGroups(creds);
       send('status', { icon:'✅', text:`Found ${sgs.securityGroups?.length||0} Security Group(s)` });
       return sgs;
-
     case 'list_rds':
       send('status', { icon:'🗄️', text:'Querying RDS instances...' });
       const rds = await listRDSInstances(creds);
       send('status', { icon:'✅', text:`Found ${rds.instances?.length||0} RDS instance(s)` });
       return rds;
-
     case 'list_lambda':
       send('status', { icon:'⚡', text:'Querying Lambda functions...' });
       const lambda = await listLambdaFunctions(creds);
       send('status', { icon:'✅', text:`Found ${lambda.functions?.length||0} Lambda function(s)` });
       return lambda;
-
     case 'list_eks':
       send('status', { icon:'☸️', text:'Querying EKS clusters...' });
       const eks = await listEKSClusters(creds);
       send('status', { icon:'✅', text:`Found ${eks.clusters?.length||0} EKS cluster(s)` });
       return eks;
-
     case 'list_cloudwatch_alarms':
       send('status', { icon:'🔔', text:'Querying CloudWatch alarms...' });
       const alarms = await listCloudWatchAlarms(creds);
       send('status', { icon:'✅', text:`Found ${alarms.alarms?.length||0} alarm(s)` });
       return alarms;
-
     case 'list_iam_users':
       send('status', { icon:'👥', text:'Querying IAM users...' });
       const iam = await listIAMUsers(creds);
       send('status', { icon:'✅', text:`Found ${iam.users?.length||0} IAM user(s)` });
       return iam;
-
     case 'get_account_info':
       send('status', { icon:'ℹ️', text:'Fetching AWS account info...' });
       const info = await getAccountInfo(creds);
       send('status', { icon:'✅', text:'Account info retrieved' });
       return info;
-
     default:
       return { error: `Unknown action: ${action}` };
   }
@@ -121,20 +111,8 @@ ${knowledge.length>0 ? knowledge.map(k=>`  [${k.priority.toUpperCase()}] ${k.tit
 RECENT HISTORY:
 ${recentConvs.length>0 ? recentConvs.map(c=>`  User: ${c.user_message.substring(0,80)}\n  Agent: ${c.agent_response.substring(0,100)}`).join('\n---\n') : '  No history yet'}
 
-AWS SERVICES YOU CAN QUERY:
-🖥️  EC2 Instances → list_ec2
-💾  S3 Buckets → list_s3
-🌐  VPCs → list_vpcs
-🛡️  Security Groups → list_security_groups
-🗄️  RDS Databases → list_rds
-⚡  Lambda Functions → list_lambda
-☸️  EKS Clusters → list_eks
-🔔  CloudWatch Alarms → list_cloudwatch_alarms
-👥  IAM Users → list_iam_users
-ℹ️  Account Info → get_account_info
-
 RULES:
-1. ALWAYS use query_aws for any AWS question — NEVER say "I don't have access"
+1. ALWAYS use query_aws — NEVER say "I don't have access"
 2. Use real data from API responses
 3. Format clearly with emojis ✅ ⚠️ ❌`;
 
@@ -150,13 +128,15 @@ RULES:
           iterations++;
           send('status', { icon:'🔗', text:'Calling AI Agent...' });
 
-          const res = await fetch('https://api.anthropic.com/v1/messages', {
-            method:'POST',
-            headers:{'Content-Type':'application/json','x-api-key':env.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01'},
-            body:JSON.stringify({ model:'claude-sonnet-4-20250514', max_tokens:4096, system:systemPrompt, tools:TOOLS, messages:currentMessages }),
-          });
+          // ── callClaude with auto-retry on 529 overload ──
+          const data = await callClaude({
+            model: 'claude-sonnet-4-20250514',
+            max_tokens: 4096,
+            system: systemPrompt,
+            tools: TOOLS,
+            messages: currentMessages
+          }, send);
 
-          const data = await res.json();
           if (data.error) { send('error', data.error.message); close(); return; }
 
           if (data.stop_reason==='end_turn' || !data.content?.some(c=>c.type==='tool_use')) {

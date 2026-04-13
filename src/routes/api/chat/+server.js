@@ -1,6 +1,6 @@
-import { env } from '$env/dynamic/private';
 import { getConnector, saveConversation, getConversations, getKnowledge, getInfraByPlatform, upsertInfra, saveAction } from '$lib/memory.js';
 import { azureGet, azurePost, azurePut } from '$lib/connectors/azure.js';
+import { callClaude } from '$lib/claude.js';
 
 function createStream() {
   let controller;
@@ -531,13 +531,15 @@ RULES:
           iterations++;
           send('status', { icon:'🔗', text:'Calling AI Agent...' });
 
-          const res = await fetch('https://api.anthropic.com/v1/messages', {
-            method:'POST',
-            headers:{'Content-Type':'application/json','x-api-key':env.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01'},
-            body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:4096,system:systemPrompt,tools:TOOLS,messages:currentMessages}),
-          });
+          // ── callClaude with auto-retry on 529 overload ──
+          const data = await callClaude({
+            model: 'claude-sonnet-4-20250514',
+            max_tokens: 4096,
+            system: systemPrompt,
+            tools: TOOLS,
+            messages: currentMessages
+          }, send);
 
-          const data = await res.json();
           if (data.error) { send('error', data.error.message); close(); return; }
 
           if (data.stop_reason==='end_turn'||!data.content?.some(c=>c.type==='tool_use')) {

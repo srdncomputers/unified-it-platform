@@ -1,6 +1,6 @@
-import { env } from '$env/dynamic/private';
 import { getConnector, saveConversation, getConversations, getKnowledge } from '$lib/memory.js';
 import { listGCEInstances, listGKEClusters, listGCSBuckets, listCloudSQL, listVPCNetworks, listCloudFunctions, listCloudRunServices, listBigQueryDatasets, listPubSubTopics, listFirestoreDatabases, listServiceAccounts, listLoadBalancers, getBillingInfo, getProjectInfo } from '$lib/connectors/gcp.js';
+import { callClaude } from '$lib/claude.js';
 
 function createStream() {
   let controller;
@@ -136,22 +136,6 @@ ${knowledge.length>0 ? knowledge.map(k=>`  [${k.priority.toUpperCase()}] ${k.tit
 RECENT HISTORY:
 ${recentConvs.length>0 ? recentConvs.map(c=>`  User: ${c.user_message.substring(0,80)}\n  Agent: ${c.agent_response.substring(0,100)}`).join('\n---\n') : '  No history yet'}
 
-GCP SERVICES YOU CAN QUERY:
-🖥️  Compute Engine VMs → list_gce
-☸️  GKE Clusters → list_gke
-💾  Cloud Storage → list_gcs
-🗄️  Cloud SQL → list_cloud_sql
-🌐  VPC Networks → list_vpcs
-⚡  Cloud Functions → list_cloud_functions
-🏃  Cloud Run → list_cloud_run
-📊  BigQuery → list_bigquery
-📨  Pub/Sub → list_pubsub
-🔥  Firestore → list_firestore
-🔐  Service Accounts → list_service_accounts
-⚖️  Load Balancers → list_load_balancers
-💰  Billing → get_billing_info
-ℹ️  Project Info → get_project_info
-
 RULES:
 1. ALWAYS use query_gcp — NEVER say "I don't have access"
 2. Use real data from API responses
@@ -169,13 +153,15 @@ RULES:
           iterations++;
           send('status', { icon:'🔗', text:'Calling AI Agent...' });
 
-          const res = await fetch('https://api.anthropic.com/v1/messages', {
-            method:'POST',
-            headers:{'Content-Type':'application/json','x-api-key':env.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01'},
-            body:JSON.stringify({ model:'claude-sonnet-4-20250514', max_tokens:4096, system:systemPrompt, tools:TOOLS, messages:currentMessages }),
-          });
+          // ── callClaude with auto-retry on 529 overload ──
+          const data = await callClaude({
+            model: 'claude-sonnet-4-20250514',
+            max_tokens: 4096,
+            system: systemPrompt,
+            tools: TOOLS,
+            messages: currentMessages
+          }, send);
 
-          const data = await res.json();
           if (data.error) { send('error', data.error.message); close(); return; }
 
           if (data.stop_reason==='end_turn' || !data.content?.some(c=>c.type==='tool_use')) {
