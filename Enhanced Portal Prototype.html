@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>SRDN Unified IT · Enhanced Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0a0e14;--bg1:#0e141c;--bg2:#141a24;--bg3:#1a212c;--bg4:#212a37;
+  --border:#27313f;--border-soft:#1d2532;
+  --text:#e6edf3;--text2:#c9d1d9;--text3:#aab1b8;--text4:#7d8590;--text5:#5b6470;
+  --accent:#3b82f6;--accent-soft:#3b82f622;--accent-text:#7faaff;
+  --good:#3fb950;--good-soft:#3fb95022;--warn:#d29922;--warn-soft:#d2992222;
+  --danger:#f85149;--danger-soft:#f8514922;--purple:#a371f7;--teal:#39c5cf;
+}
+*{box-sizing:border-box}
+html,body,#root{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:'Inter',system-ui,sans-serif;font-feature-settings:"ss01","cv11";-webkit-font-smoothing:antialiased;overflow:hidden}
+.mono{font-family:'JetBrains Mono',monospace}
+
+/* shell */
+.app{display:grid;grid-template-columns:212px 1fr;grid-template-rows:52px 1fr;height:100vh}
+.sidebar{grid-row:1/3;background:var(--bg1);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.topbar{grid-column:2;background:var(--bg);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:14px;padding:0 22px}
+.main{grid-column:2;overflow:auto}
+
+/* sidebar */
+.brand{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border)}
+.brand-logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#7c3aed);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:14px}
+.brand-nm{font-size:13.5px;font-weight:700;line-height:1.1}
+.brand-sub{font-size:10px;color:var(--text4);margin-top:2px}
+.workspace{display:flex;align-items:center;gap:8px;margin:10px 12px;padding:8px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;font-size:11.5px;color:var(--text2);cursor:pointer}
+.workspace:hover{border-color:var(--accent)}
+.ws-dot{width:8px;height:8px;border-radius:50%;background:linear-gradient(135deg,#3b82f6,#7c3aed)}
+.ws-name{font-weight:600;flex:1}
+.ws-caret{color:var(--text4)}
+.nav-sect{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--text5);text-transform:uppercase;letter-spacing:.12em;padding:14px 18px 6px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:7px 14px;margin:0 8px;font-size:12.5px;color:var(--text3);border-radius:6px;font-weight:500;position:relative;cursor:pointer;border:none;background:none;width:calc(100% - 16px);text-align:left;font-family:inherit}
+.nav-item:hover{background:var(--bg3);color:var(--text2)}
+.nav-item.active{background:var(--accent-soft);color:#cfddf7}
+.nav-item.active::before{content:"";position:absolute;left:-8px;top:8px;bottom:8px;width:2px;background:var(--accent);border-radius:2px}
+.nav-item .ico{width:15px;height:15px;color:var(--text4);flex-shrink:0}
+.nav-item.active .ico{color:var(--accent-text)}
+.nav-item .ct{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text4);background:var(--bg3);padding:1px 6px;border-radius:99px}
+.nav-item .live{margin-left:auto;width:6px;height:6px;border-radius:50%;background:var(--good);box-shadow:0 0 5px var(--good)}
+.nav-item .badge-crit{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--danger);background:var(--danger-soft);padding:1px 6px;border-radius:99px}
+.plat-tag{width:15px;height:15px;border-radius:4px;color:#fff;font-size:7px;font-weight:700;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace}
+.plat-tag.az{background:#0078d4}.plat-tag.aws{background:#FF9900;color:#1b1b1b}.plat-tag.gcp{background:#4285F4}.plat-tag.ora{background:#F80000}
+.sidebar-foot{margin-top:auto;padding:12px 16px;border-top:1px solid var(--border);font-size:10px;color:var(--text5);display:flex;flex-direction:column;gap:4px}
+
+/* topbar */
+.tb-title{font-size:14px;font-weight:700;color:var(--text)}
+.tb-crumbs{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text4);text-transform:uppercase;letter-spacing:.06em;margin-top:1px}
+.tb-search{margin-left:auto;display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:6px 12px;width:340px;color:var(--text4);font-size:12px;cursor:pointer}
+.tb-search:hover{border-color:var(--accent)}
+.tb-kbd{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text4);background:var(--bg);padding:1px 6px;border-radius:3px;border:1px solid var(--border)}
+.tb-btn{width:30px;height:30px;border-radius:7px;background:var(--bg2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--text3);position:relative;cursor:pointer}
+.tb-btn:hover{border-color:var(--accent);color:var(--text)}
+.tb-btn .b{position:absolute;top:-3px;right:-3px;background:var(--danger);color:#fff;font-family:'JetBrains Mono',monospace;font-size:8.5px;font-weight:700;padding:1px 4px;border-radius:99px;border:1.5px solid var(--bg)}
+.tb-avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#1d4ed8,#7c3aed);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11.5px}
+
+/* main */
+.page{padding:24px 28px;max-width:1400px}
+.hello{font-size:22px;font-weight:700;letter-spacing:-.4px;margin:0 0 4px}
+.hello .sub{display:block;font-size:13px;color:var(--text4);font-weight:400;margin-top:4px;letter-spacing:0}
+
+/* KPI grid */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}
+.kpi{background:var(--bg2);border:1px solid var(--border);border-radius:11px;padding:14px 16px;position:relative;overflow:hidden;cursor:pointer}
+.kpi:hover{border-color:var(--accent)}
+.kpi .lbl{font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text4);text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.kpi .v{font-size:26px;font-weight:700;letter-spacing:-.5px;line-height:1;color:var(--text);font-family:'JetBrains Mono',monospace}
+.kpi .v .u{font-size:11px;color:var(--text4);margin-left:3px;font-weight:500}
+.kpi .delta{margin-top:8px;font-family:'JetBrains Mono',monospace;font-size:10.5px;display:flex;align-items:center;gap:6px}
+.delta.up{color:var(--good)}.delta.down{color:var(--danger)}.delta.flat{color:var(--text4)}
+.spark{position:absolute;right:8px;bottom:8px;opacity:.6}
+
+/* panels */
+.grid-2{display:grid;grid-template-columns:1.4fr 1fr;gap:14px;margin-bottom:14px}
+.panel{background:var(--bg2);border:1px solid var(--border);border-radius:11px;overflow:hidden;display:flex;flex-direction:column}
+.panel-hd{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--border)}
+.panel-hd h4{margin:0;font-size:13px;font-weight:700;color:var(--text);letter-spacing:-.1px}
+.panel-hd .ct{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text4);background:var(--bg);padding:2px 7px;border-radius:99px}
+.panel-hd .ct.crit{color:var(--danger);background:var(--danger-soft)}
+.panel-hd .more{margin-left:auto;font-size:11px;color:var(--accent-text);text-decoration:none;cursor:pointer;background:none;border:none;font-family:inherit}
+.panel-hd .more:hover{text-decoration:underline}
+.panel-bd{padding:8px 10px}
+
+.plat-row{display:grid;grid-template-columns:32px 1fr 100px 90px 50px;align-items:center;gap:10px;padding:10px;border-radius:7px;cursor:pointer}
+.plat-row+.plat-row{border-top:1px solid var(--border-soft)}
+.plat-row:hover{background:var(--bg3)}
+.plat-ico{width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#fff;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700}
+.plat-ico.az{background:#0078d4}.plat-ico.aws{background:#FF9900;color:#1b1b1b}.plat-ico.gcp{background:#4285F4}.plat-ico.ora{background:#F80000}
+.plat-nm{font-size:12.5px;font-weight:600}
+.plat-mt{font-size:10.5px;color:var(--text4);margin-top:2px;font-family:'JetBrains Mono',monospace}
+.bar{height:6px;border-radius:99px;background:var(--bg);overflow:hidden}
+.bar>span{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.bar.good>span{background:var(--good)}.bar.warn>span{background:var(--warn)}.bar.bad>span{background:var(--danger)}
+
+.pill{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:99px;font-size:10.5px;font-weight:500;font-family:'Inter',sans-serif}
+.pill .pdot{width:5px;height:5px;border-radius:50%}
+.pill.ok{background:var(--good-soft);color:var(--good)}.pill.ok .pdot{background:var(--good)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.warn .pdot{background:var(--warn)}
+.pill.bad{background:var(--danger-soft);color:var(--danger)}.pill.bad .pdot{background:var(--danger)}
+.pill.muted{background:var(--bg4);color:var(--text4)}.pill.muted .pdot{background:var(--text5)}
+
+/* alerts */
+.alert{display:grid;grid-template-columns:auto 1fr auto;gap:11px;padding:11px 14px;align-items:center;cursor:pointer}
+.alert+.alert{border-top:1px solid var(--border-soft)}
+.alert:hover{background:var(--bg3)}
+.alert-ico{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.alert.crit .alert-ico{background:var(--danger-soft);color:var(--danger)}
+.alert.warn .alert-ico{background:var(--warn-soft);color:var(--warn)}
+.alert.info .alert-ico{background:var(--accent-soft);color:var(--accent-text)}
+.alert-ti{font-size:12.5px;font-weight:600;color:var(--text);line-height:1.3;margin-bottom:2px}
+.alert-mt{font-size:10.5px;color:var(--text4);font-family:'JetBrains Mono',monospace}
+.alert-tm{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text4);white-space:nowrap}
+
+/* command palette */
+.cmdk-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);z-index:100;display:flex;align-items:flex-start;justify-content:center;padding-top:96px;animation:fade .12s}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.cmdk{width:600px;max-width:92vw;background:var(--bg2);border:1px solid var(--border);border-radius:12px;box-shadow:0 24px 80px rgba(0,0,0,.6);overflow:hidden;animation:slide .14s ease-out}
+@keyframes slide{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
+.cmdk-inp{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border)}
+.cmdk-inp input{flex:1;background:none;border:none;outline:none;color:var(--text);font-family:inherit;font-size:14px}
+.cmdk-inp input::placeholder{color:var(--text4)}
+.cmdk-list{max-height:380px;overflow:auto}
+.cmdk-sect{font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text5);text-transform:uppercase;letter-spacing:.12em;padding:10px 16px 4px}
+.cmdk-row{display:flex;align-items:center;gap:10px;padding:9px 16px;font-size:12.5px;color:var(--text3);cursor:pointer}
+.cmdk-row.on{background:var(--accent-soft);color:var(--text)}
+.cmdk-row .rico{width:24px;height:24px;border-radius:6px;background:var(--bg4);display:flex;align-items:center;justify-content:center;color:var(--text3);flex-shrink:0}
+.cmdk-row .rmt{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text4)}
+.cmdk-foot{display:flex;gap:14px;padding:10px 16px;background:var(--bg);border-top:1px solid var(--border);font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text4)}
+.cmdk-foot .kbd{background:var(--bg2);border:1px solid var(--border);border-radius:3px;padding:1px 5px;margin-right:5px;color:var(--text3)}
+
+/* chat / agent */
+.agent-grid{display:grid;grid-template-columns:200px 1fr 280px;height:calc(100vh - 52px)}
+.agent-side{background:var(--bg1);border-right:1px solid var(--border);overflow:auto;padding:12px 0}
+.agent-mid{display:flex;flex-direction:column;background:var(--bg);overflow:hidden}
+.agent-right{background:var(--bg1);border-left:1px solid var(--border);padding:14px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.agent-hd{padding:14px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px}
+.agent-msgs{flex:1;overflow:auto;padding:18px 22px;display:flex;flex-direction:column;gap:14px}
+.agent-inp{padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:9px;align-items:flex-end;background:var(--bg2)}
+.agent-inp textarea{flex:1;background:var(--bg);border:1.5px solid var(--border);border-radius:9px;padding:10px 13px;color:var(--text2);font-family:inherit;font-size:13px;outline:none;resize:none;min-height:44px}
+.agent-inp textarea:focus{border-color:var(--accent)}
+.send{width:44px;height:44px;background:var(--accent);color:#fff;border:none;border-radius:9px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.send:hover{opacity:.85}.send:disabled{opacity:.4;cursor:not-allowed}
+
+.msg{display:flex;gap:11px;align-items:flex-start}
+.msg .av{width:30px;height:30px;border-radius:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;color:#fff}
+.msg.u .av{background:linear-gradient(135deg,#1d4ed8,#7c3aed)}
+.msg.a .av{background:linear-gradient(135deg,#3b82f6,#39c5cf)}
+.msg .bd{flex:1;min-width:0}
+.bubble{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:11px 14px;font-size:13px;color:var(--text2);line-height:1.6}
+.msg.u .bubble{background:var(--accent-soft);border-color:transparent;color:#cfddf7}
+.bubble b{color:var(--text);font-weight:600}
+
+/* tool result card */
+.tool{background:var(--bg2);border:1px solid var(--border);border-radius:10px;margin-top:10px;overflow:hidden;font-size:12px}
+.tool-hd{display:flex;align-items:center;gap:8px;padding:9px 13px;background:var(--bg3);border-bottom:1px solid var(--border);font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--text3)}
+.tool-hd .ok{color:var(--good);margin-left:auto}
+.tbl{width:100%;border-collapse:collapse;font-size:11.5px}
+.tbl th{text-align:left;padding:8px 13px;background:var(--bg3);font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text4);text-transform:uppercase;letter-spacing:.08em;font-weight:600;border-bottom:1px solid var(--border);cursor:pointer;user-select:none}
+.tbl th:hover{color:var(--text2)}
+.tbl th .srt{margin-left:4px;opacity:.5}
+.tbl td{padding:8px 13px;color:var(--text2);border-bottom:1px solid var(--border-soft)}
+.tbl tr:last-child td{border-bottom:none}
+.tbl tr:hover{background:var(--bg3)}
+.tbl td.mono{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text3)}
+.tool-ft{display:flex;gap:8px;align-items:center;padding:9px 13px;border-top:1px solid var(--border);background:var(--bg3);font-size:10.5px;color:var(--text4)}
+.chip{display:inline-flex;align-items:center;gap:5px;background:var(--bg);border:1px solid var(--border);color:var(--text3);padding:4px 9px;border-radius:6px;font-size:11px;cursor:pointer;font-family:inherit}
+.chip:hover{border-color:var(--accent);color:var(--accent-text)}
+
+/* alerts page */
+.alerts-page{padding:24px 28px}
+.filter-bar{display:flex;gap:7px;margin-bottom:14px;flex-wrap:wrap}
+.fchip{padding:5px 11px;background:var(--bg2);border:1px solid var(--border);border-radius:99px;font-size:11.5px;color:var(--text3);cursor:pointer;font-family:inherit}
+.fchip:hover{border-color:var(--accent);color:var(--text)}
+.fchip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-text)}
+
+/* resources page */
+.res-tbl-wrap{background:var(--bg2);border:1px solid var(--border);border-radius:11px;overflow:hidden}
+.res-toolbar{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--border)}
+.res-toolbar input{flex:1;max-width:300px;background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:7px 12px;color:var(--text);font-family:inherit;font-size:12.5px;outline:none}
+.res-toolbar input:focus{border-color:var(--accent)}
+
+/* misc */
+.divider{height:1px;background:var(--border);margin:14px 0}
+.skel{background:linear-gradient(90deg,var(--bg3) 0%,var(--bg4) 50%,var(--bg3) 100%);background-size:200% 100%;animation:shimmer 1.4s linear infinite;border-radius:6px}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel">
+const { useState, useEffect, useRef, useMemo } = React;
+
+/* ─── Inline icons ───────────────────────────────────────────── */
+const I = {
+  grid:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>,
+  bell:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>,
+  search:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="17" y2="17"/></svg>,
+  coin:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 100 4h4a2 2 0 110 4H8M12 6v12"/></svg>,
+  shield:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 2L4 6v6c0 5 3.5 9.5 8 11 4.5-1.5 8-6 8-11V6l-8-4z"/></svg>,
+  bot:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="3" r="1"/><circle cx="12" cy="21" r="1"/><circle cx="3" cy="12" r="1"/><circle cx="21" cy="12" r="1"/><line x1="12" y1="4" x2="12" y2="9"/><line x1="12" y1="15" x2="12" y2="20"/><line x1="4" y1="12" x2="9" y2="12"/><line x1="15" y1="12" x2="20" y2="12"/></svg>,
+  patch:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>,
+  vm:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/><line x1="12" y1="16" x2="12" y2="20"/></svg>,
+  brain:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M14 2l2 4h4l-4 4 2 4-6-3-6 3 2-4-4-4h4z"/></svg>,
+  warn:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M10.3 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12" y2="17"/></svg>,
+  info:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12" y2="16"/></svg>,
+  send:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>,
+  caret:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 12 15 18 9"/></svg>,
+};
+
+/* ─── Sample data ─────────────────────────────────────────────── */
+const PLATFORMS = [
+  { id:'az', code:'Az', name:'Microsoft Azure', meta:'42 VMs · 8 RGs · last sync 2m', score:84, status:'ok' },
+  { id:'aws', code:'AWS', name:'Amazon Web Services', meta:'36 EC2 · 12 S3 · last sync 1m', score:62, status:'warn' },
+  { id:'gcp', code:'GC', name:'Google Cloud Platform', meta:'18 GCE · 4 GKE · last sync 3m', score:91, status:'ok' },
+];
+const ALERTS = [
+  { id:1, sev:'crit', ti:'Suspicious sign-in · ERPAPP', mt:'Azure Defender · severity high', tm:'02:14' },
+  { id:2, sev:'crit', ti:'RDS CPU > 90% · erp-db-prod', mt:'CloudWatch · sustained 12m', tm:'02:05' },
+  { id:3, sev:'crit', ti:'GKE node failure · prod-cluster-1', mt:'GCP Operations · 1 node NotReady', tm:'01:58' },
+  { id:4, sev:'warn', ti:'Key Vault secret expires in 14 days', mt:'Azure · prod-kv', tm:'01:42' },
+  { id:5, sev:'warn', ti:'Untagged GCE instances · 4 found', mt:'GCP · cost policy violation', tm:'01:18' },
+  { id:6, sev:'warn', ti:'S3 bucket public access · logs-archive', mt:'AWS · IAM scan', tm:'00:54' },
+  { id:7, sev:'info', ti:'Backup completed · web-01', mt:'Azure · success', tm:'00:45' },
+];
+const VMS = [
+  { name:'ERPAPP', status:'running', size:'D4s_v3', rg:'rg-erp-prod', backup:'2h ago', backupOk:true },
+  { name:'erp-web-01', status:'running', size:'B2ms', rg:'rg-erp-prod', backup:'6h ago', backupOk:true },
+  { name:'erp-web-02', status:'running', size:'B2ms', rg:'rg-erp-prod', backup:'6h ago', backupOk:true },
+  { name:'db-bkp', status:'stopped', size:'E2s_v3', rg:'rg-erp-prod', backup:'11d ago', backupOk:false },
+];
+const CMDK_ITEMS = [
+  { sect:'Resources', icon:I.vm, label:'ERPAPP', meta:'Azure · VM', target:'agent' },
+  { sect:'Resources', icon:I.vm, label:'erp-web-01', meta:'Azure · VM', target:'agent' },
+  { sect:'Resources', icon:I.vm, label:'erp-db-prod', meta:'AWS · RDS', target:'agent' },
+  { sect:'Resources', icon:I.vm, label:'logs-archive', meta:'AWS · S3', target:'agent' },
+  { sect:'Resources', icon:I.vm, label:'prod-cluster-1', meta:'GCP · GKE', target:'agent' },
+  { sect:'Pages', icon:I.grid, label:'Overview · all clouds', meta:'navigate', target:'home' },
+  { sect:'Pages', icon:I.bell, label:'Alerts inbox', meta:'navigate', target:'alerts' },
+  { sect:'Pages', icon:I.bot, label:'AI Agent · Azure', meta:'navigate', target:'agent' },
+  { sect:'Actions', icon:I.shield, label:'Run assessment on Azure', meta:'action · agent', target:'agent' },
+  { sect:'Actions', icon:I.coin, label:'Cost breakdown · this month', meta:'action · agent', target:'agent' },
+  { sect:'Actions', icon:I.vm, label:'Check backup of ERPAPP', meta:'action · agent', target:'agent' },
+];
+
+/* ─── Sparkline ──────────────────────────────────────────────── */
+function Spark({pts, color='var(--accent)', w=60, h=22}){
+  const max = Math.max(...pts), min = Math.min(...pts);
+  const range = max - min || 1;
+  const xs = pts.map((p,i)=>`${i*(w/(pts.length-1))},${h-((p-min)/range)*(h-4)-2}`);
+  return <svg className="spark" width={w} height={h} viewBox={`0 0 ${w} ${h}`}><polyline fill="none" stroke={color} strokeWidth="1.5" points={xs.join(' ')}/></svg>;
+}
+
+/* ─── Sidebar ────────────────────────────────────────────────── */
+function Sidebar({view, setView}){
+  const item = (id, icon, label, extra) => (
+    <button className={`nav-item ${view===id?'active':''}`} onClick={()=>setView(id)}>
+      <span className="ico">{icon}</span>{label}{extra}
+    </button>
+  );
+  return (
+    <aside className="sidebar">
+      <div className="brand">
+        <div className="brand-logo">S</div>
+        <div><div className="brand-nm">SRDN</div><div className="brand-sub">Unified IT</div></div>
+      </div>
+      <div className="workspace">
+        <span className="ws-dot"></span>
+        <span className="ws-name">Production</span>
+        <span className="ws-caret" style={{width:12,height:12,display:'flex'}}>{I.caret}</span>
+      </div>
+      {item('home', I.grid, 'Overview')}
+      {item('alerts', I.bell, 'Alerts', <span className="badge-crit">3</span>)}
+      {item('resources', I.search, 'Resources', <span className="ct">247</span>)}
+      {item('cost', I.coin, 'Cost')}
+
+      <div className="nav-sect">Clouds</div>
+      <button className={`nav-item ${view==='agent'?'active':''}`} onClick={()=>setView('agent')}>
+        <span className="ico"><span className="plat-tag az">Az</span></span>Azure<span className="live"></span>
+      </button>
+      <button className="nav-item">
+        <span className="ico"><span className="plat-tag aws">AW</span></span>AWS<span className="live"></span>
+      </button>
+      <button className="nav-item">
+        <span className="ico"><span className="plat-tag gcp">GC</span></span>GCP<span className="live"></span>
+      </button>
+      <button className="nav-item" style={{opacity:.55}} disabled>
+        <span className="ico"><span className="plat-tag ora">OR</span></span>Oracle<span className="ct">soon</span>
+      </button>
+
+      <div className="nav-sect">Tools</div>
+      {item('patch', I.patch, 'PatchMaster')}
+      {item('agent', I.bot, 'AI Agent')}
+      {item('know', I.brain, 'Knowledge')}
+
+      <div className="sidebar-foot">
+        <span>Credentials stored locally</span>
+        <span>Live · last sync 2m</span>
+      </div>
+    </aside>
+  );
+}
+
+/* ─── Topbar ─────────────────────────────────────────────────── */
+function Topbar({title, crumbs, onSearchClick}){
+  return (
+    <header className="topbar">
+      <div>
+        <div className="tb-title">{title}</div>
+        <div className="tb-crumbs">{crumbs}</div>
+      </div>
+      <div className="tb-search" onClick={onSearchClick}>
+        <span style={{width:13,height:13,display:'flex',color:'var(--text4)'}}>{I.search}</span>
+        <span>Search resources, actions, knowledge…</span>
+        <span className="tb-kbd">⌘ K</span>
+      </div>
+      <button className="tb-btn">{I.bell}<span className="b">3</span></button>
+      <div className="tb-avatar">R</div>
+    </header>
+  );
+}
+
+/* ─── Overview page ──────────────────────────────────────────── */
+function Overview({setView}){
+  const kpis = [
+    { lbl:'Resources', icon:I.vm, v:'247', delta:'▲ 12', deltaCls:'up', sub:'vs last week', spark:[12,14,13,17,19,22,24], color:'var(--accent)' },
+    { lbl:'Cost · MTD', icon:I.coin, v:'$8,412', delta:'▼ 3%', deltaCls:'down', sub:'vs forecast', spark:[20,18,21,16,17,13,14], color:'var(--good)' },
+    { lbl:'Health', icon:I.shield, v:'87', unit:'/100', delta:'▲ 4 pts', deltaCls:'up', sub:'vs last scan', spark:[78,80,79,82,84,86,87], color:'var(--good)' },
+    { lbl:'Alerts', icon:I.bell, v:'12', delta:'3 critical', deltaCls:'flat', sub:'· 9 warn', spark:[8,12,9,14,11,15,12], color:'var(--warn)', warn:true },
+  ];
+  return (
+    <div className="page">
+      <h2 className="hello">Good evening, Rupesh.
+        <span className="sub">3 clouds healthy · 12 active alerts · spending tracking <span style={{color:'var(--good)'}}>3% under</span> budget this month.</span>
+      </h2>
+
+      <div className="kpis">
+        {kpis.map(k=>(
+          <div className="kpi" key={k.lbl} onClick={()=>k.lbl==='Alerts'&&setView('alerts')}>
+            <div className="lbl" style={k.warn?{color:'var(--warn)'}:null}>
+              <span style={{width:12,height:12,display:'flex'}}>{k.icon}</span>{k.lbl}
+            </div>
+            <div className="v" style={k.warn?{color:'var(--warn)'}:null}>{k.v}{k.unit&&<span className="u">{k.unit}</span>}</div>
+            <div className={`delta ${k.deltaCls}`}>{k.delta} <span style={{color:'var(--text4)'}}>{k.sub}</span></div>
+            <Spark pts={k.spark} color={k.color}/>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid-2">
+        <div className="panel">
+          <div className="panel-hd">
+            <h4>Platform health</h4>
+            <span className="ct">3 connected</span>
+            <button className="more" onClick={()=>setView('agent')}>View Azure →</button>
+          </div>
+          <div className="panel-bd">
+            {PLATFORMS.map(p=>(
+              <div className="plat-row" key={p.id} onClick={()=>p.id==='az'&&setView('agent')}>
+                <div className={`plat-ico ${p.id}`}>{p.code}</div>
+                <div>
+                  <div className="plat-nm">{p.name}</div>
+                  <div className="plat-mt">{p.meta}</div>
+                </div>
+                <div className={`bar ${p.status==='ok'?'good':'warn'}`}><span style={{width:`${p.score}%`}}></span></div>
+                <span className={`pill ${p.status}`}><span className="pdot"></span>{p.status==='ok'?'healthy':'warn'}</span>
+                <span className="mono" style={{textAlign:'right',color:'var(--text3)',fontWeight:600}}>{p.score}</span>
+              </div>
+            ))}
+            <div className="plat-row" style={{opacity:.5,cursor:'default'}}>
+              <div className="plat-ico ora">OR</div>
+              <div><div className="plat-nm">Oracle Cloud</div><div className="plat-mt">not connected</div></div>
+              <div></div>
+              <span className="pill muted"><span className="pdot"></span>soon</span>
+              <span></span>
+            </div>
+          </div>
+        </div>
+
+        <div className="panel">
+          <div className="panel-hd">
+            <h4>Active alerts</h4>
+            <span className="ct crit">3 critical</span>
+            <button className="more" onClick={()=>setView('alerts')}>Inbox →</button>
+          </div>
+          <div className="panel-bd" style={{padding:0}}>
+            {ALERTS.slice(0,5).map(a=>(
+              <div className={`alert ${a.sev}`} key={a.id} onClick={()=>setView('alerts')}>
+                <div className="alert-ico" style={{width:14,height:14}}>{a.sev==='info'?I.info:I.warn}</div>
+                <div><div className="alert-ti">{a.ti}</div><div className="alert-mt">{a.mt}</div></div>
+                <div className="alert-tm">{a.tm}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel-hd">
+          <h4>Recent agent activity</h4>
+          <span className="ct">last 24h</span>
+        </div>
+        <div style={{padding:'14px 18px',color:'var(--text3)',fontSize:12.5,lineHeight:1.7}}>
+          <div style={{display:'flex',gap:10,marginBottom:8}}>
+            <span className="mono" style={{color:'var(--text5)',width:90}}>02:14</span>
+            <span style={{color:'var(--accent-text)'}}>Azure</span>
+            <span>· Backup status check for <b style={{color:'var(--text)'}}>ERPAPP</b> — flagged <b style={{color:'var(--warn)'}}>db-bkp</b> 11d behind SLA</span>
+          </div>
+          <div style={{display:'flex',gap:10,marginBottom:8}}>
+            <span className="mono" style={{color:'var(--text5)',width:90}}>01:42</span>
+            <span style={{color:'var(--accent-text)'}}>AWS</span>
+            <span>· Cost breakdown · MTD spend $3,128 across 12 accounts</span>
+          </div>
+          <div style={{display:'flex',gap:10}}>
+            <span className="mono" style={{color:'var(--text5)',width:90}}>00:51</span>
+            <span style={{color:'var(--accent-text)'}}>GCP</span>
+            <span>· Listed 18 Compute Engine instances · 17 RUNNING</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─── Alerts page ────────────────────────────────────────────── */
+function AlertsPage(){
+  const [filter, setFilter] = useState('all');
+  const filtered = ALERTS.filter(a => filter==='all' || a.sev===filter);
+  return (
+    <div className="alerts-page">
+      <h2 className="hello">Alerts inbox<span className="sub">{ALERTS.filter(a=>a.sev==='crit').length} critical · {ALERTS.filter(a=>a.sev==='warn').length} warning · {ALERTS.filter(a=>a.sev==='info').length} info</span></h2>
+      <div className="filter-bar" style={{marginTop:18}}>
+        {[['all','All',ALERTS.length],['crit','Critical',3],['warn','Warning',3],['info','Info',1]].map(([k,l,n])=>(
+          <button key={k} className={`fchip ${filter===k?'on':''}`} onClick={()=>setFilter(k)}>{l} · {n}</button>
+        ))}
+      </div>
+      <div className="panel">
+        <div className="panel-bd" style={{padding:0}}>
+          {filtered.map(a=>(
+            <div className={`alert ${a.sev}`} key={a.id}>
+              <div className="alert-ico" style={{width:14,height:14}}>{a.sev==='info'?I.info:I.warn}</div>
+              <div><div className="alert-ti">{a.ti}</div><div className="alert-mt">{a.mt}</div></div>
+              <div style={{display:'flex',gap:6,alignItems:'center'}}>
+                <button className="chip">Ask agent</button>
+                <button className="chip">Ack</button>
+                <span className="alert-tm" style={{marginLeft:8}}>{a.tm}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─── Resources page (filterable) ────────────────────────────── */
+function ResourcesPage(){
+  const [q, setQ] = useState('');
+  const [statusF, setStatusF] = useState('all');
+  const list = useMemo(()=>VMS.filter(v=>
+    (q==='' || v.name.toLowerCase().includes(q.toLowerCase())) &&
+    (statusF==='all' || v.status===statusF)
+  ), [q, statusF]);
+  return (
+    <div className="page">
+      <h2 className="hello">Resources<span className="sub">All discovered infrastructure · 247 total</span></h2>
+      <div className="res-tbl-wrap" style={{marginTop:18}}>
+        <div className="res-toolbar">
+          <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search resources…"/>
+          {[['all','All'],['running','Running'],['stopped','Stopped']].map(([k,l])=>(
+            <button key={k} className={`fchip ${statusF===k?'on':''}`} onClick={()=>setStatusF(k)}>{l}</button>
+          ))}
+          <span style={{marginLeft:'auto',color:'var(--text4)',fontSize:11.5}} className="mono">{list.length} of {VMS.length}</span>
+          <button className="chip">⬇ CSV</button>
+        </div>
+        <table className="tbl">
+          <thead><tr><th>Name <span className="srt">↕</span></th><th>Cloud</th><th>Status</th><th>Size</th><th>Resource group</th><th>Last backup</th></tr></thead>
+          <tbody>
+            {list.map(v=>(
+              <tr key={v.name}>
+                <td style={{fontWeight:600,color:'var(--text)'}}>{v.name}</td>
+                <td><span className="plat-ico az" style={{width:20,height:20,fontSize:8,display:'inline-flex',verticalAlign:'middle',marginRight:6}}>Az</span><span style={{verticalAlign:'middle',fontSize:11.5,color:'var(--text3)'}}>Azure</span></td>
+                <td><span className={`pill ${v.status==='running'?'ok':'muted'}`}><span className="pdot"></span>{v.status}</span></td>
+                <td className="mono">{v.size}</td>
+                <td className="mono">{v.rg}</td>
+                <td className="mono" style={{color:v.backupOk?'var(--good)':'var(--danger)'}}>{v.backup}{!v.backupOk&&' ⚠'}</td>
+              </tr>
+            ))}
+            {list.length===0 && <tr><td colSpan="6" style={{textAlign:'center',padding:30,color:'var(--text4)'}}>No resources match those filters.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/* ─── Agent page (with structured tool results) ──────────────── */
+function ToolCard(){
+  const [sort, setSort] = useState({col:'backup',dir:'desc'});
+  const sorted = useMemo(()=>{
+    const copy=[...VMS];
+    copy.sort((a,b)=>{
+      if(sort.col==='name') return sort.dir==='asc'?a.name.localeCompare(b.name):b.name.localeCompare(a.name);
+      if(sort.col==='backup'){
+        const av=a.backupOk?1:0, bv=b.backupOk?1:0;
+        return sort.dir==='asc'?av-bv:bv-av;
+      }
+      return 0;
+    });
+    return copy;
+  },[sort]);
+  const toggleSort = c => setSort(s => s.col===c ? {col:c,dir:s.dir==='asc'?'desc':'asc'} : {col:c,dir:'asc'});
+  return (
+    <div className="tool">
+      <div className="tool-hd"><span>↳ list_vms · region:eastus2 · tag:env=prod</span><span className="ok">✓ 4 results · 412 ms</span></div>
+      <table className="tbl">
+        <thead><tr>
+          <th onClick={()=>toggleSort('name')}>Name <span className="srt">{sort.col==='name'?(sort.dir==='asc'?'↑':'↓'):'↕'}</span></th>
+          <th>Status</th><th>Size</th><th>Resource group</th>
+          <th onClick={()=>toggleSort('backup')}>Last backup <span className="srt">{sort.col==='backup'?(sort.dir==='asc'?'↑':'↓'):'↕'}</span></th>
+        </tr></thead>
+        <tbody>
+          {sorted.map(v=>(
+            <tr key={v.name}>
+              <td style={{fontWeight:600,color:'var(--text)'}}>{v.name}</td>
+              <td><span className={`pill ${v.status==='running'?'ok':'muted'}`}><span className="pdot"></span>{v.status}</span></td>
+              <td className="mono">{v.size}</td>
+              <td className="mono">{v.rg}</td>
+              <td className="mono" style={{color:v.backupOk?'var(--good)':'var(--danger)'}}>{v.backup}{!v.backupOk&&' ⚠'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="tool-ft">
+        <button className="chip">📌 Pin</button>
+        <button className="chip">⬇ CSV</button>
+        <button className="chip">🔗 Open in Azure</button>
+        <span style={{marginLeft:'auto',color:'var(--text5)'}}>3 healthy · 1 needs attention</span>
+      </div>
+    </div>
+  );
+}
+
+function AgentPage(){
+  const [input, setInput] = useState('');
+  const [showResp, setShowResp] = useState(true);
+  return (
+    <div className="agent-grid">
+      <aside className="agent-side">
+        <div className="nav-sect">Threads</div>
+        <div className="nav-item active"><span className="ico" style={{display:'flex'}}><span style={{width:7,height:7,borderRadius:'50%',background:'var(--good)',boxShadow:'0 0 5px var(--good)'}}></span></span>ERPAPP investigation<span className="ct">12</span></div>
+        <div className="nav-item"><span className="ico" style={{display:'flex'}}><span style={{width:7,height:7,borderRadius:'50%',background:'var(--text5)'}}></span></span>Cost review · April</div>
+        <div className="nav-item"><span className="ico" style={{display:'flex'}}><span style={{width:7,height:7,borderRadius:'50%',background:'var(--text5)'}}></span></span>Backup audit</div>
+        <div className="nav-item"><span className="ico" style={{display:'flex'}}><span style={{width:7,height:7,borderRadius:'50%',background:'var(--text5)'}}></span></span>Defender triage</div>
+        <div className="nav-sect">Pinned artifacts</div>
+        <div className="nav-item" style={{fontSize:11.5}}><span style={{color:'var(--accent-text)'}}>◧</span>VM inventory · 14 May</div>
+        <div className="nav-item" style={{fontSize:11.5}}><span style={{color:'var(--accent-text)'}}>◧</span>Cost by RG · MTD</div>
+      </aside>
+
+      <section className="agent-mid">
+        <div className="agent-hd">
+          <div className="plat-ico az" style={{width:32,height:32,borderRadius:8,fontSize:11}}>Az</div>
+          <div>
+            <div style={{fontSize:14,fontWeight:700}}>AI Agent · Azure</div>
+            <div className="mono" style={{fontSize:10,color:'var(--text4)',marginTop:2}}>Claude Sonnet · 13 tools · 4 turns · 2.4k tokens</div>
+          </div>
+          <span className="pill ok" style={{marginLeft:'auto'}}><span className="pdot"></span>Live</span>
+        </div>
+
+        <div className="agent-msgs">
+          <div className="msg u">
+            <div className="bd"><div className="bubble">Show me production VMs in East US 2 and flag any that haven't been backed up in 7 days.</div></div>
+            <div className="av">R</div>
+          </div>
+
+          {showResp && (
+            <div className="msg a">
+              <div className="av">A</div>
+              <div className="bd">
+                <div className="bubble">
+                  Found <b>4 VMs</b> in <span className="mono" style={{background:'var(--bg3)',padding:'1px 6px',borderRadius:4,fontSize:11.5}}>eastus2</span> tagged <span className="mono" style={{background:'var(--bg3)',padding:'1px 6px',borderRadius:4,fontSize:11.5}}>env=prod</span>. <span style={{color:'var(--warn)'}}>One is past the 7-day backup SLA</span> — <b>db-bkp</b>, last successful recovery point <b>11 days ago</b>.
+                </div>
+                <ToolCard/>
+                <div style={{marginTop:10,display:'flex',gap:6,flexWrap:'wrap'}}>
+                  <button className="chip">▶ Fix db-bkp backup policy</button>
+                  <button className="chip">▶ Show RPO timeline</button>
+                  <button className="chip">▶ Compare vs last week</button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="agent-inp">
+          <textarea
+            value={input}
+            onChange={e=>setInput(e.target.value)}
+            placeholder="Ask anything about Azure…"
+            onKeyDown={e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); if(input.trim()){ setInput(''); setShowResp(true); } } }}
+          />
+          <button className="send" disabled={!input.trim()} onClick={()=>{setInput('');setShowResp(true);}}>{I.send}</button>
+        </div>
+      </section>
+
+      <aside className="agent-right">
+        <div>
+          <div className="mono" style={{fontSize:9.5,color:'var(--text5)',textTransform:'uppercase',letterSpacing:'.1em',marginBottom:8}}>Context this turn</div>
+          <div style={{background:'var(--bg2)',border:'1px solid var(--border)',borderRadius:8,padding:11,fontSize:11.5,color:'var(--text3)',lineHeight:1.7}}>
+            <div style={{display:'flex',justifyContent:'space-between'}}><span>Memory entries</span><span className="mono" style={{color:'var(--text2)'}}>14</span></div>
+            <div style={{display:'flex',justifyContent:'space-between'}}><span>Conversation turns</span><span className="mono" style={{color:'var(--text2)'}}>4</span></div>
+            <div style={{display:'flex',justifyContent:'space-between'}}><span>Live API calls</span><span className="mono" style={{color:'var(--text2)'}}>1</span></div>
+            <div style={{display:'flex',justifyContent:'space-between'}}><span>Tokens</span><span className="mono" style={{color:'var(--text2)'}}>2.4k / 200k</span></div>
+          </div>
+        </div>
+        <div>
+          <div className="mono" style={{fontSize:9.5,color:'var(--text5)',textTransform:'uppercase',letterSpacing:'.1em',marginBottom:8}}>Pinned quick actions</div>
+          <div style={{display:'flex',flexDirection:'column',gap:6}}>
+            <button className="chip" style={{justifyContent:'flex-start'}}>⭐ List all VMs with status</button>
+            <button className="chip" style={{justifyContent:'flex-start'}}>⭐ Backup of ERPAPP</button>
+            <button className="chip" style={{justifyContent:'flex-start'}}>⭐ Cost breakdown · this month</button>
+          </div>
+        </div>
+        <div>
+          <div className="mono" style={{fontSize:9.5,color:'var(--text5)',textTransform:'uppercase',letterSpacing:'.1em',marginBottom:8}}>Relevant knowledge</div>
+          <div style={{background:'var(--bg2)',border:'1px solid var(--border)',borderRadius:8,padding:10,fontSize:11.5,color:'var(--text3)',lineHeight:1.5}}>
+            <div style={{display:'flex',gap:6,marginBottom:5}}><span className="pill bad" style={{fontSize:9}}>critical</span><span style={{color:'var(--text)',fontWeight:600}}>ERPAPP is production ERP</span></div>
+            <div style={{color:'var(--text4)',fontSize:11}}>RTO 4h · RPO 1h · DR site in Central US</div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+/* ─── Command palette ────────────────────────────────────────── */
+function CmdK({open, setOpen, setView}){
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState(0);
+  const inputRef = useRef();
+  const filtered = useMemo(()=>{
+    if(!q) return CMDK_ITEMS;
+    return CMDK_ITEMS.filter(i => i.label.toLowerCase().includes(q.toLowerCase()) || i.meta.toLowerCase().includes(q.toLowerCase()));
+  },[q]);
+  useEffect(()=>{ if(open){ setSel(0); setQ(''); setTimeout(()=>inputRef.current?.focus(),20); } },[open]);
+  useEffect(()=>{
+    const onKey = e => {
+      if(!open){
+        if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){ e.preventDefault(); setOpen(true); }
+      } else {
+        if(e.key==='Escape'){ setOpen(false); }
+        else if(e.key==='ArrowDown'){ e.preventDefault(); setSel(s=>Math.min(s+1, filtered.length-1)); }
+        else if(e.key==='ArrowUp'){ e.preventDefault(); setSel(s=>Math.max(s-1, 0)); }
+        else if(e.key==='Enter'){ e.preventDefault(); const it=filtered[sel]; if(it){ setView(it.target); setOpen(false); } }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return ()=>window.removeEventListener('keydown', onKey);
+  },[open, sel, filtered, setOpen, setView]);
+  if(!open) return null;
+
+  const sects = [...new Set(filtered.map(i=>i.sect))];
+  let cursor = -1;
+  return (
+    <div className="cmdk-overlay" onClick={()=>setOpen(false)}>
+      <div className="cmdk" onClick={e=>e.stopPropagation()}>
+        <div className="cmdk-inp">
+          <span style={{width:14,height:14,display:'flex',color:'var(--text4)'}}>{I.search}</span>
+          <input ref={inputRef} value={q} onChange={e=>{setQ(e.target.value);setSel(0);}} placeholder="Search resources, actions, knowledge…"/>
+          <span className="tb-kbd">esc</span>
+        </div>
+        <div className="cmdk-list">
+          {sects.map(s=>{
+            const items = filtered.filter(i=>i.sect===s);
+            return (
+              <React.Fragment key={s}>
+                <div className="cmdk-sect">{s} · {items.length}</div>
+                {items.map(it=>{
+                  cursor++;
+                  const isOn = cursor===sel;
+                  const myIdx = cursor;
+                  return (
+                    <div key={it.label} className={`cmdk-row ${isOn?'on':''}`}
+                      onMouseEnter={()=>setSel(myIdx)}
+                      onClick={()=>{ setView(it.target); setOpen(false); }}>
+                      <div className="rico" style={{color:isOn?'var(--accent-text)':'var(--text3)'}}>
+                        <span style={{width:14,height:14,display:'flex'}}>{it.icon}</span>
+                      </div>
+                      {it.label}
+                      <span className="rmt">{it.meta}</span>
+                    </div>
+                  );
+                })}
+              </React.Fragment>
+            );
+          })}
+          {filtered.length===0 && <div style={{padding:30,textAlign:'center',color:'var(--text4)',fontSize:12.5}}>No matches for "{q}"</div>}
+        </div>
+        <div className="cmdk-foot">
+          <span><span className="kbd">↑↓</span>navigate</span>
+          <span><span className="kbd">↵</span>open</span>
+          <span><span className="kbd">esc</span>close</span>
+          <span style={{marginLeft:'auto',color:'var(--text5)'}}>{filtered.length} results</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─── App shell ─────────────────────────────────────────────── */
+function App(){
+  const [view, setView] = useState('home');
+  const [cmdkOpen, setCmdkOpen] = useState(false);
+
+  const titles = {
+    home:{ti:'Overview',cr:'SRDN PRODUCTION / ALL CLOUDS'},
+    alerts:{ti:'Alerts inbox',cr:'SRDN PRODUCTION / ALERTS'},
+    resources:{ti:'Resources',cr:'SRDN PRODUCTION / RESOURCES'},
+    agent:{ti:'AI Agent · Azure',cr:'SRDN PRODUCTION / AZURE / AGENT'},
+    cost:{ti:'Cost',cr:'SRDN PRODUCTION / COST'},
+    patch:{ti:'PatchMaster',cr:'SRDN PRODUCTION / TOOLS'},
+    know:{ti:'Knowledge base',cr:'SRDN PRODUCTION / KNOWLEDGE'},
+  };
+
+  let Page;
+  if(view==='home') Page = <Overview setView={setView}/>;
+  else if(view==='alerts') Page = <AlertsPage/>;
+  else if(view==='resources') Page = <ResourcesPage/>;
+  else if(view==='agent') Page = <AgentPage/>;
+  else Page = <div className="page"><h2 className="hello">{titles[view]?.ti}<span className="sub">This view is part of the next phase — wire-frame only.</span></h2><div className="panel" style={{marginTop:20}}><div style={{padding:60,textAlign:'center',color:'var(--text4)'}}>Coming in phase 2.</div></div></div>;
+
+  return (
+    <div className="app">
+      <Sidebar view={view} setView={setView}/>
+      <Topbar
+        title={titles[view]?.ti||''}
+        crumbs={titles[view]?.cr||''}
+        onSearchClick={()=>setCmdkOpen(true)}
+      />
+      <main className="main" style={view==='agent'?{padding:0,overflow:'hidden'}:{}}>{Page}</main>
+      <CmdK open={cmdkOpen} setOpen={setCmdkOpen} setView={setView}/>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>

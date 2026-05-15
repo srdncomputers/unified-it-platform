@@ -3,13 +3,93 @@ import { getConnector, upsertInfra, saveAssessment, saveAction } from '$lib/memo
 import { scanSubscription } from '$lib/connectors/azure.js';
 import {
   listEC2Instances, listS3Buckets, listVPCs, listRDSInstances,
-  listLambdaFunctions, listEKSClusters, listCloudWatchAlarms, listIAMUsers
+  listLambdaFunctions, listEKSClusters, listCloudWatchAlarms, listIAMUsers,
+  awsRequest
 } from '$lib/connectors/aws.js';
 import {
   listGCEInstances, listGKEClusters, listGCSBuckets, listCloudSQL,
   listCloudRunServices, listCloudFunctions, listBigQueryDatasets,
   listServiceAccounts, listVPCNetworks, getProjectInfo
 } from '$lib/connectors/gcp.js';
+
+// ── Scan ALL enabled AWS regions for EC2 ─────────────
+async function scanAllRegionsEC2(creds) {
+  const instances = [];
+  try {
+    // Get list of all enabled regions dynamically
+    const body = new URLSearchParams({
+      Action: 'DescribeRegions',
+      Version: '2016-11-15',
+      'Filter.1.Name': 'opt-in-status',
+      'Filter.1.Value.1': 'opt-in-not-required',
+      'Filter.1.Value.2': 'opted-in'
+    }).toString();
+
+    let regions = [];
+    try {
+      const data = await awsRequest(creds, 'ec2', 'us-east-1', 'POST', '/', {}, body);
+      const regionSet = data?.DescribeRegionsResponse?.regionInfo?.item || [];
+      const list = Array.isArray(regionSet) ? regionSet : [regionSet];
+      regions = list.map(r => r?.regionName).filter(Boolean);
+    } catch {
+      // Fallback to common regions if DescribeRegions fails
+      regions = [
+        'us-east-1', 'us-east-2', 'us-west-1', 'us-west-2',
+        'ap-south-1', 'ap-southeast-1', 'ap-southeast-2',
+        'ap-northeast-1', 'eu-west-1', 'eu-central-1', 'ca-central-1'
+      ];
+    }
+
+    // Stored region first for speed
+    const storedRegion = creds.region || 'us-east-1';
+    const orderedRegions = [storedRegion, ...regions.filter(r => r !== storedRegion)];
+
+    for (const region of orderedRegions) {
+      try {
+        const ec2Body = new URLSearchParams({
+          Action: 'DescribeInstances',
+          Version: '2016-11-15'
+        }).toString();
+        const data = await awsRequest(creds, 'ec2', region, 'POST', '/', {}, ec2Body);
+        const reservations = data?.DescribeInstancesResponse?.reservationSet?.item || [];
+        const items = Array.isArray(reservations) ? reservations : reservations ? [reservations] : [];
+
+        for (const r of items) {
+          const inst = r?.instancesSet?.item;
+          const instList = Array.isArray(inst) ? inst : inst ? [inst] : [];
+          for (const i of instList) {
+            const tags    = i?.tagSet?.item || [];
+            const tagList = Array.isArray(tags) ? tags : [tags];
+            const nameTag = tagList.find(t => t?.key === 'Name');
+            instances.push({
+              instanceId:   i?.instanceId || '',
+              name:         nameTag?.value || i?.instanceId || '',
+              instanceType: i?.instanceType || '',
+              state:        i?.instanceState?.name || '',
+              status:       i?.instanceState?.name || '',
+              publicIp:     i?.ipAddress || '',
+              privateIp:    i?.privateIpAddress || '',
+              az:           i?.placement?.availabilityZone || '',
+              region,
+              platform:     i?.platform || 'Linux',
+              launchTime:   i?.launchTime || '',
+            });
+          }
+        }
+      } catch { /* skip region */ }
+    }
+
+    // Deduplicate
+    const seen = new Set();
+    return instances.filter(i => {
+      if (!i.instanceId || seen.has(i.instanceId)) return false;
+      seen.add(i.instanceId); return true;
+    });
+  } catch(e) {
+    console.error('All-region EC2 scan error:', e.message);
+    return [];
+  }
+}
 
 export async function POST({ request }) {
   try {
@@ -55,7 +135,7 @@ export async function POST({ request }) {
     }
 
     // ══════════════════════════════════════════════════
-    //  AWS
+    //  AWS — full multi-region scan
     // ══════════════════════════════════════════════════
     if (platform === 'aws') {
       const connector = await getConnector('aws');
@@ -65,10 +145,10 @@ export async function POST({ request }) {
       const findings = [];
       let score = 100;
 
-      const [ec2Res, s3Res, vpcRes, rdsRes, lambdaRes, eksRes, alarmsRes, iamRes] = await Promise.allSettled([
-        listEC2Instances(creds),
+      // Run all scans in parallel — EC2 uses full region scan
+      const [ec2Instances, s3Res, rdsRes, lambdaRes, eksRes, alarmsRes, iamRes] = await Promise.allSettled([
+        scanAllRegionsEC2(creds),           // ← scans ALL regions
         listS3Buckets(creds),
-        listVPCs(creds),
         listRDSInstances(creds),
         listLambdaFunctions(creds),
         listEKSClusters(creds),
@@ -78,9 +158,8 @@ export async function POST({ request }) {
 
       const get = r => r.status === 'fulfilled' ? r.value : {};
 
-      const instances  = get(ec2Res).instances   || [];
+      const instances  = ec2Instances.status === 'fulfilled' ? ec2Instances.value : [];
       const buckets    = get(s3Res).buckets       || [];
-      const vpcList    = get(vpcRes).vpcs         || [];
       const dbList     = get(rdsRes).instances    || [];
       const fnList     = get(lambdaRes).functions || [];
       const eksList    = get(eksRes).clusters     || [];
@@ -88,7 +167,9 @@ export async function POST({ request }) {
       const iamUsers   = get(iamRes).users        || [];
 
       for (const inst of instances) {
-        await upsertInfra('aws', 'EC2', inst.name || inst.instanceId, '', inst.az, inst.instanceType, inst.state, { instanceId: inst.instanceId });
+        await upsertInfra('aws', 'EC2', inst.name || inst.instanceId, '', inst.az, inst.instanceType, inst.state, {
+          instanceId: inst.instanceId, region: inst.region
+        });
         if (inst.state !== 'running') { findings.push(`⚠️ EC2 ${inst.name || inst.instanceId} is ${inst.state}`); score -= 5; }
       }
       for (const b of buckets) {
@@ -116,7 +197,11 @@ export async function POST({ request }) {
 
       return json({
         success: true, summary, findings, score: finalScore,
-        stats: { ec2: instances.length, s3: buckets.length, rds: dbList.length, lambda: fnList.length, eks: eksList.length, vpcs: vpcList.length, alarms: alarmList.length, iam: iamUsers.length }
+        stats: {
+          ec2: instances.length, s3: buckets.length, rds: dbList.length,
+          lambda: fnList.length, eks: eksList.length,
+          alarms: alarmList.length, iam: iamUsers.length
+        }
       });
     }
 
@@ -132,16 +217,10 @@ export async function POST({ request }) {
       let score = 100;
 
       const [projRes, gceRes, gkeRes, gcsRes, sqlRes, runRes, fnRes, bqRes, saRes, vpcRes] = await Promise.allSettled([
-        getProjectInfo(creds),
-        listGCEInstances(creds),
-        listGKEClusters(creds),
-        listGCSBuckets(creds),
-        listCloudSQL(creds),
-        listCloudRunServices(creds),
-        listCloudFunctions(creds),
-        listBigQueryDatasets(creds),
-        listServiceAccounts(creds),
-        listVPCNetworks(creds),
+        getProjectInfo(creds), listGCEInstances(creds), listGKEClusters(creds),
+        listGCSBuckets(creds), listCloudSQL(creds), listCloudRunServices(creds),
+        listCloudFunctions(creds), listBigQueryDatasets(creds),
+        listServiceAccounts(creds), listVPCNetworks(creds),
       ]);
 
       const get = r => r.status === 'fulfilled' ? r.value : {};
@@ -155,7 +234,6 @@ export async function POST({ request }) {
       const functions    = get(fnRes).functions   || [];
       const datasets     = get(bqRes).datasets    || [];
       const serviceAccts = get(saRes).accounts    || [];
-      const networks     = get(vpcRes).networks   || [];
 
       for (const inst of instances) {
         await upsertInfra('gcp', 'ComputeEngine', inst.name, '', inst.zone, inst.machineType, inst.status, {});
@@ -188,11 +266,15 @@ export async function POST({ request }) {
 
       return json({
         success: true, summary, findings, score: finalScore,
-        stats: { compute: instances.length, gke: clusters.length, storage: buckets.length, sql: sqlList.length, run: runServices.length, functions: functions.length, bigquery: datasets.length, serviceAccounts: serviceAccts.length, vpcs: networks.length }
+        stats: {
+          compute: instances.length, gke: clusters.length, storage: buckets.length,
+          sql: sqlList.length, run: runServices.length, functions: functions.length,
+          bigquery: datasets.length, serviceAccounts: serviceAccts.length
+        }
       });
     }
 
-    return json({ error: `Platform "${platform}" assessment not supported yet` }, { status: 400 });
+    return json({ error: `Platform "${platform}" not supported` }, { status: 400 });
 
   } catch(e) {
     console.error('Assessment error:', e.message);

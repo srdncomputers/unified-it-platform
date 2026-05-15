@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Portal Enhancement Review · SRDN Unified IT</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0e14;
+    --bg1:#0e141c;
+    --bg2:#141a24;
+    --bg3:#1a212c;
+    --bg4:#212a37;
+    --border:#27313f;
+    --border-soft:#1d2532;
+    --text:#e6edf3;
+    --text2:#c9d1d9;
+    --text3:#aab1b8;
+    --text4:#7d8590;
+    --text5:#5b6470;
+    --accent:#3b82f6;
+    --accent-soft:#3b82f622;
+    --accent-text:#7faaff;
+    --good:#3fb950;
+    --good-soft:#3fb95022;
+    --warn:#d29922;
+    --warn-soft:#d2992222;
+    --danger:#f85149;
+    --danger-soft:#f8514922;
+    --purple:#a371f7;
+    --purple-soft:#a371f722;
+    --teal:#39c5cf;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:'Inter',system-ui,sans-serif;font-feature-settings:"ss01","cv11";line-height:1.5;-webkit-font-smoothing:antialiased}
+  body{padding:64px 48px 96px;max-width:1440px;margin:0 auto}
+
+  /* ─── Doc header ─────────────────────────────────────── */
+  .doc-meta{display:flex;align-items:center;gap:10px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text4);text-transform:uppercase;letter-spacing:.12em;margin-bottom:18px}
+  .doc-meta .dot{width:5px;height:5px;border-radius:50%;background:var(--accent)}
+  h1.doc-title{font-size:48px;font-weight:800;letter-spacing:-1.5px;line-height:1.05;margin:0 0 14px;text-wrap:balance;max-width:900px}
+  .doc-sub{font-size:17px;color:var(--text3);max-width:780px;line-height:1.6;margin:0 0 36px}
+  .doc-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:18px 0;margin-bottom:64px}
+  .ds-cell{padding:0 24px;border-right:1px solid var(--border)}
+  .ds-cell:last-child{border-right:none}
+  .ds-cell:first-child{padding-left:0}
+  .ds-k{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text4);text-transform:uppercase;letter-spacing:.1em;margin-bottom:6px}
+  .ds-v{font-size:22px;font-weight:700;letter-spacing:-.4px;color:var(--text)}
+  .ds-v .unit{font-size:13px;font-weight:500;color:var(--text4);margin-left:4px}
+
+  /* ─── Section header ─────────────────────────────────── */
+  .sect{margin-bottom:84px}
+  .sect-eyebrow{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--accent-text);text-transform:uppercase;letter-spacing:.16em;margin-bottom:10px}
+  .sect-title{font-size:32px;font-weight:700;letter-spacing:-.6px;margin:0 0 10px}
+  .sect-desc{font-size:15px;color:var(--text3);max-width:720px;margin:0 0 32px;line-height:1.6}
+
+  /* ─── Findings list ─────────────────────────────────── */
+  .findings{display:grid;grid-template-columns:1fr;gap:18px}
+  .finding{display:grid;grid-template-columns:60px 1fr 460px;gap:28px;background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:22px 24px;align-items:start}
+  .f-num{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--text4);font-weight:600;padding-top:2px}
+  .f-body h3{font-size:18px;font-weight:700;margin:0 0 8px;letter-spacing:-.3px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .sev{font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:600;padding:3px 8px;border-radius:4px;text-transform:uppercase;letter-spacing:.08em}
+  .sev.p0{background:var(--danger-soft);color:var(--danger)}
+  .sev.p1{background:var(--warn-soft);color:var(--warn)}
+  .sev.p2{background:var(--bg4);color:var(--text4)}
+  .f-prob{font-size:13.5px;color:var(--text3);line-height:1.6;margin:0 0 12px}
+  .f-rec{font-size:13.5px;color:var(--text2);line-height:1.6;margin:0;padding:12px 14px;background:var(--bg);border-left:2px solid var(--accent);border-radius:0 8px 8px 0}
+  .f-rec b{color:var(--accent-text);font-weight:600}
+  .f-mock{background:var(--bg);border:1px solid var(--border-soft);border-radius:10px;padding:14px;min-height:170px;display:flex;align-items:stretch;justify-content:stretch}
+
+  /* ─── Reusable mini-mockup atoms ─────────────────────── */
+  .mini{flex:1;display:flex;flex-direction:column;font-size:11px}
+  .mini-hdr{display:flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--text4);text-transform:uppercase;letter-spacing:.1em;padding-bottom:8px;border-bottom:1px solid var(--border-soft);margin-bottom:10px}
+  .mini-hdr .tag{margin-left:auto;background:var(--accent-soft);color:var(--accent-text);padding:2px 6px;border-radius:3px;font-size:9px}
+  .pill{display:inline-flex;align-items:center;gap:5px;padding:3px 7px;border-radius:99px;font-size:10px;font-weight:500}
+  .pill .pdot{width:5px;height:5px;border-radius:50%}
+  .pill.ok{background:var(--good-soft);color:var(--good)}.pill.ok .pdot{background:var(--good)}
+  .pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.warn .pdot{background:var(--warn)}
+  .pill.bad{background:var(--danger-soft);color:var(--danger)}.pill.bad .pdot{background:var(--danger)}
+  .pill.muted{background:var(--bg4);color:var(--text4)}.pill.muted .pdot{background:var(--text5)}
+  .mono{font-family:'JetBrains Mono',monospace}
+
+  /* row list */
+  .row{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:6px}
+  .row+.row{margin-top:2px}
+  .row:hover{background:var(--bg2)}
+  .row .nm{font-weight:500;color:var(--text2);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row .meta{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text4)}
+
+  /* status dots */
+  .sd{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+  .sd.run{background:var(--good);box-shadow:0 0 6px var(--good)}
+  .sd.stop{background:var(--text5)}
+  .sd.err{background:var(--danger);box-shadow:0 0 6px var(--danger)}
+
+  /* score ring */
+  .score-ring{width:88px;height:88px;position:relative;flex-shrink:0}
+  .score-ring svg{transform:rotate(-90deg)}
+  .score-val{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;font-family:'JetBrains Mono',monospace}
+  .score-val .v{font-size:24px;font-weight:700;color:var(--text);line-height:1}
+  .score-val .l{font-size:8px;color:var(--text4);text-transform:uppercase;letter-spacing:.08em;margin-top:2px}
+
+  /* big mockup frames ─────────────────────────────────── */
+  .mockup-frame{background:#0a0e14;border:1px solid var(--border);border-radius:16px;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,.5);position:relative}
+  .mf-chrome{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--bg2);font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text4)}
+  .mf-chrome .dots{display:flex;gap:6px}
+  .mf-chrome .dots span{width:9px;height:9px;border-radius:50%;background:var(--bg4)}
+  .mf-chrome .url{margin-left:auto;background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:3px 9px;color:var(--text3)}
+  .mf-body{display:grid;grid-template-columns:188px 1fr;min-height:660px}
+
+  /* sidebar */
+  .mf-side{background:var(--bg1);border-right:1px solid var(--border);padding:14px 0}
+  .ms-brand{display:flex;align-items:center;gap:10px;padding:0 16px 16px;border-bottom:1px solid var(--border);margin-bottom:14px}
+  .ms-logo{width:28px;height:28px;border-radius:7px;background:linear-gradient(135deg,#3b82f6,#7c3aed);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:13px}
+  .ms-brand-name{font-size:13px;font-weight:700;color:var(--text);line-height:1.1}
+  .ms-brand-sub{font-size:9.5px;color:var(--text4);margin-top:2px}
+  .ms-sect{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--text5);text-transform:uppercase;letter-spacing:.1em;padding:14px 18px 6px}
+  .ms-item{display:flex;align-items:center;gap:9px;padding:7px 14px;margin:0 8px;font-size:12px;color:var(--text3);cursor:default;border-radius:6px;font-weight:500;position:relative}
+  .ms-item:hover{background:var(--bg3)}
+  .ms-item.active{background:var(--accent-soft);color:#cfddf7}
+  .ms-item.active::before{content:"";position:absolute;left:-8px;top:8px;bottom:8px;width:2px;background:var(--accent);border-radius:2px}
+  .ms-item .ico{width:14px;height:14px;color:var(--text4)}
+  .ms-item.active .ico{color:var(--accent-text)}
+  .ms-item .ct{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text4);background:var(--bg3);padding:1px 5px;border-radius:3px}
+  .ms-item .live{margin-left:auto;width:6px;height:6px;border-radius:50%;background:var(--good);box-shadow:0 0 5px var(--good)}
+
+  /* topbar */
+  .mf-top{display:flex;align-items:center;gap:14px;padding:12px 24px;border-bottom:1px solid var(--border);background:var(--bg)}
+  .mt-title{font-size:15px;font-weight:700;color:var(--text)}
+  .mt-crumbs{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text4)}
+  .mt-search{margin-left:auto;display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:6px 12px;width:340px;color:var(--text4);font-size:12px}
+  .mt-search .kbd{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text4);background:var(--bg);padding:1px 5px;border-radius:3px;border:1px solid var(--border)}
+  .mt-icon-btn{width:30px;height:30px;border-radius:7px;background:var(--bg2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--text3);position:relative}
+  .mt-icon-btn .badge{position:absolute;top:-3px;right:-3px;background:var(--danger);color:#fff;font-family:'JetBrains Mono',monospace;font-size:8.5px;font-weight:700;padding:1px 4px;border-radius:99px;border:1.5px solid var(--bg)}
+  .mt-avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#1d4ed8,#7c3aed);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px}
+
+  /* main */
+  .mf-main{padding:24px 28px;display:flex;flex-direction:column;gap:18px;overflow:auto}
+  .mm-hello{font-size:22px;font-weight:700;letter-spacing:-.4px;margin:0}
+  .mm-hello .sub{display:block;font-size:13px;color:var(--text4);font-weight:400;margin-top:4px;letter-spacing:0}
+
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .kpi{background:var(--bg2);border:1px solid var(--border);border-radius:11px;padding:14px 16px;position:relative;overflow:hidden}
+  .kpi .lbl{font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text4);text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+  .kpi .lbl .ico{width:12px;height:12px}
+  .kpi .v{font-size:26px;font-weight:700;letter-spacing:-.5px;line-height:1;color:var(--text);font-family:'JetBrains Mono',monospace}
+  .kpi .v .u{font-size:11px;color:var(--text4);margin-left:3px;font-weight:500}
+  .kpi .delta{margin-top:8px;font-family:'JetBrains Mono',monospace;font-size:10.5px;display:flex;align-items:center;gap:6px}
+  .kpi .delta.up{color:var(--good)}
+  .kpi .delta.down{color:var(--danger)}
+  .kpi .delta.flat{color:var(--text4)}
+  .spark{position:absolute;right:8px;bottom:8px;opacity:.7}
+
+  .grid-2{display:grid;grid-template-columns:1.4fr 1fr;gap:14px}
+  .panel{background:var(--bg2);border:1px solid var(--border);border-radius:11px;overflow:hidden;display:flex;flex-direction:column}
+  .panel-hd{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--border)}
+  .panel-hd h4{margin:0;font-size:13px;font-weight:700;color:var(--text);letter-spacing:-.1px}
+  .panel-hd .ct{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text4);background:var(--bg);padding:2px 7px;border-radius:99px}
+  .panel-hd .more{margin-left:auto;font-size:11px;color:var(--accent-text);text-decoration:none}
+  .panel-hd .tabs{margin-left:auto;display:flex;gap:2px;background:var(--bg);border-radius:7px;padding:3px}
+  .panel-hd .tab{padding:4px 10px;font-size:11px;border-radius:5px;color:var(--text4);cursor:default}
+  .panel-hd .tab.on{background:var(--bg4);color:var(--text2)}
+
+  .panel-bd{padding:8px 10px}
+  .plat-row{display:grid;grid-template-columns:32px 1fr 90px 90px 80px;align-items:center;gap:10px;padding:9px 10px;border-radius:7px}
+  .plat-row+.plat-row{border-top:1px solid var(--border-soft)}
+  .plat-row:hover{background:var(--bg3)}
+  .plat-ico{width:24px;height:24px;border-radius:6px;background:var(--bg4);display:flex;align-items:center;justify-content:center;color:#fff;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;letter-spacing:.02em}
+  .plat-ico.az{background:#0078d4}.plat-ico.aws{background:#FF9900;color:#1b1b1b}.plat-ico.gcp{background:#4285F4}.plat-ico.ora{background:#F80000}.plat-ico.onp{background:#8b5cf6}
+  .plat-info{min-width:0}
+  .plat-nm{font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .plat-mt{font-size:10.5px;color:var(--text4);margin-top:2px;font-family:'JetBrains Mono',monospace}
+  .bar{height:6px;border-radius:99px;background:var(--bg);overflow:hidden;position:relative}
+  .bar>span{display:block;height:100%;background:var(--accent);border-radius:99px}
+  .bar.good>span{background:var(--good)}
+  .bar.warn>span{background:var(--warn)}
+  .bar.bad>span{background:var(--danger)}
+
+  /* alerts list */
+  .alert{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:11px 14px;border-radius:8px;align-items:center}
+  .alert+.alert{border-top:1px solid var(--border-soft)}
+  .alert:hover{background:var(--bg3)}
+  .alert-ico{width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .alert.crit .alert-ico{background:var(--danger-soft);color:var(--danger)}
+  .alert.warn .alert-ico{background:var(--warn-soft);color:var(--warn)}
+  .alert.info .alert-ico{background:var(--accent-soft);color:var(--accent-text)}
+  .alert-ti{font-size:12.5px;font-weight:600;color:var(--text);line-height:1.3;margin-bottom:2px}
+  .alert-mt{font-size:10.5px;color:var(--text4);font-family:'JetBrains Mono',monospace}
+  .alert-tm{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text4);white-space:nowrap}
+
+  /* chat reimagined */
+  .chat-blk{padding:14px 16px}
+  .chat-msg{display:flex;gap:11px;align-items:flex-start;margin-bottom:14px}
+  .chat-msg .av{width:28px;height:28px;border-radius:7px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;color:#fff}
+  .chat-msg.u .av{background:linear-gradient(135deg,#1d4ed8,#7c3aed)}
+  .chat-msg.a .av{background:linear-gradient(135deg,#3b82f6,#39c5cf)}
+  .chat-bb{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:11px 14px;flex:1;font-size:12.5px;color:var(--text2);line-height:1.6}
+  .chat-msg.u .chat-bb{background:var(--accent-soft);border-color:transparent;color:#cfddf7}
+  /* inline structured tool result */
+  .tool-card{background:var(--bg2);border:1px solid var(--border);border-radius:9px;margin-top:10px;overflow:hidden;font-size:11.5px}
+  .tool-hd{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bg3);border-bottom:1px solid var(--border);font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text3)}
+  .tool-hd .ok{color:var(--good);margin-left:auto}
+  .tbl{width:100%;border-collapse:collapse;font-size:11px}
+  .tbl th{text-align:left;padding:7px 12px;background:var(--bg3);font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text4);text-transform:uppercase;letter-spacing:.08em;font-weight:600;border-bottom:1px solid var(--border)}
+  .tbl td{padding:7px 12px;color:var(--text2);border-bottom:1px solid var(--border-soft)}
+  .tbl tr:last-child td{border-bottom:none}
+  .tbl td.mono{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--text3)}
+  .tool-foot{display:flex;gap:8px;padding:8px 12px;border-top:1px solid var(--border);background:var(--bg3);font-size:10.5px;color:var(--text4)}
+  .chip{display:inline-flex;align-items:center;gap:5px;background:var(--bg);border:1px solid var(--border);color:var(--text3);padding:3px 8px;border-radius:5px;font-size:10.5px;cursor:default}
+  .chip:hover{border-color:var(--accent);color:var(--accent-text)}
+
+  /* command palette */
+  .cmdk{position:absolute;top:54px;left:50%;transform:translateX(-50%);width:560px;background:var(--bg2);border:1px solid var(--border);border-radius:12px;box-shadow:0 24px 80px rgba(0,0,0,.6);overflow:hidden;z-index:5}
+  .cmdk-inp{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--border);font-size:13px;color:var(--text3)}
+  .cmdk-inp .caret{width:1px;height:14px;background:var(--text);animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .cmdk-sect{font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text5);text-transform:uppercase;letter-spacing:.1em;padding:10px 16px 4px}
+  .cmdk-row{display:flex;align-items:center;gap:10px;padding:8px 16px;font-size:12.5px;color:var(--text3);cursor:default}
+  .cmdk-row.on{background:var(--accent-soft);color:var(--text)}
+  .cmdk-row .ico{width:22px;height:22px;border-radius:5px;background:var(--bg4);display:flex;align-items:center;justify-content:center;color:var(--text3)}
+  .cmdk-row .tail{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text4)}
+  .cmdk-foot{display:flex;gap:14px;padding:9px 16px;background:var(--bg);border-top:1px solid var(--border);font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text4)}
+  .cmdk-foot .kbd{background:var(--bg2);border:1px solid var(--border);border-radius:3px;padding:1px 5px;margin-right:5px;color:var(--text3)}
+
+  /* priority roadmap */
+  .roadmap{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .rmcol{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:18px}
+  .rm-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+  .rm-hd h4{margin:0;font-size:14px;font-weight:700;color:var(--text)}
+  .rm-hd .est{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text4)}
+  .rm-item{display:flex;gap:10px;padding:8px 0;font-size:12.5px;color:var(--text3);align-items:flex-start;line-height:1.5}
+  .rm-item+.rm-item{border-top:1px solid var(--border-soft)}
+  .rm-item .num{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text5);padding-top:2px;width:22px;flex-shrink:0}
+
+  /* type panel for visual mockup */
+  .quote{font-size:21px;font-weight:600;line-height:1.45;letter-spacing:-.3px;color:var(--text);margin:0;max-width:880px;text-wrap:balance}
+  .quote .em{color:var(--accent-text)}
+
+  /* responsive ─────────────────────────────────────────── */
+  @media(max-width:1200px){
+    .finding{grid-template-columns:1fr;gap:16px}
+    .f-num{padding:0}
+    .f-mock{min-height:200px}
+    .doc-strip{grid-template-columns:1fr 1fr}
+    .ds-cell{border-right:none;border-bottom:1px solid var(--border);padding:14px 0}
+    .ds-cell:nth-last-child(-n+2){border-bottom:none}
+  }
+  @media(max-width:820px){
+    body{padding:32px 20px}
+    h1.doc-title{font-size:34px}
+    .roadmap{grid-template-columns:1fr}
+    .mf-body{grid-template-columns:1fr}
+    .mf-side{display:none}
+    .kpis{grid-template-columns:1fr 1fr}
+    .grid-2{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════ DOC HEADER ═══════════════════════════════════════ -->
+<div class="doc-meta"><span class="dot"></span><span>DESIGN REVIEW · v1</span><span>·</span><span>11 MAY 2026</span><span>·</span><span>SRDN UNIFIED IT</span></div>
+<h1 class="doc-title">Portal Enhancement Review</h1>
+<p class="doc-sub">A walkthrough of what's working in the Unified IT Intelligence Platform, what's friction today, and a hi-fi sketch of where the experience could go next. Mockups are illustrative — the same components, palette and Svelte stack you're already using.</p>
+
+<div class="doc-strip">
+  <div class="ds-cell"><div class="ds-k">Connectors live</div><div class="ds-v">3<span class="unit">of 7</span></div></div>
+  <div class="ds-cell"><div class="ds-k">Findings raised</div><div class="ds-v">12</div></div>
+  <div class="ds-cell"><div class="ds-k">P0 blockers</div><div class="ds-v">4</div></div>
+  <div class="ds-cell"><div class="ds-k">Suggested phases</div><div class="ds-v">3</div></div>
+</div>
+
+<!-- ═══════════ EXECUTIVE SUMMARY ════════════════════════════════ -->
+<section class="sect">
+  <div class="sect-eyebrow">01 — Where we are</div>
+  <h2 class="sect-title">A strong foundation, but "unified" still lives one tab away.</h2>
+  <p class="quote">The platform's <span class="em">connectors, agent and memory layer</span> are solid. The opportunity is the surface: today a user must click into Azure, then AWS, then GCP to understand their estate. The next version should answer <span class="em">"what's going on across everything?"</span> on the very first screen — and let the agent answer in structured, scannable artifacts rather than walls of pre-wrapped text.</p>
+</section>
+
+<!-- ═══════════ FINDINGS ═══════════════════════════════════════ -->
+<section class="sect">
+  <div class="sect-eyebrow">02 — Findings &amp; recommendations</div>
+  <h2 class="sect-title">Twelve things to change, in priority order.</h2>
+  <p class="sect-desc">Each finding tags severity, names the friction, and proposes a concrete move. The mini-mockup on the right is the smallest viable visual.</p>
+
+  <div class="findings">
+
+    <!-- 01 unified home ─────────────────────────────────────── -->
+    <article class="finding">
+      <div class="f-num">01</div>
+      <div class="f-body">
+        <h3>No cross-platform home <span class="sev p0">P0 · blocker</span></h3>
+        <p class="f-prob">The landing today is a list of "Connect" cards. A user with all three clouds connected still has to drill into each one to see anything. The product is "unified" in name but siloed in flow.</p>
+        <p class="f-rec"><b>Add a top-level Overview workspace</b> — KPIs, health rings, cost trend and an alert inbox aggregated across Azure + AWS + GCP. Per-platform pages become drill-downs from there.</p>
+      </div>
+      <div class="f-mock"><div class="mini">
+        <div class="mini-hdr">overview · all clouds<span class="tag">NEW</span></div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px">
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:9px"><div class="mono" style="font-size:9px;color:var(--text4);text-transform:uppercase;letter-spacing:.08em;margin-bottom:5px">Resources</div><div class="mono" style="font-size:18px;font-weight:700">247</div></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:9px"><div class="mono" style="font-size:9px;color:var(--text4);text-transform:uppercase;letter-spacing:.08em;margin-bottom:5px">Cost / mo</div><div class="mono" style="font-size:18px;font-weight:700">$8.4k</div></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:9px"><div class="mono" style="font-size:9px;color:var(--text4);text-transform:uppercase;letter-spacing:.08em;margin-bottom:5px">Alerts</div><div class="mono" style="font-size:18px;font-weight:700;color:var(--warn)">12</div></div>
+        </div>
+        <div class="row"><div class="plat-ico az">Az</div><div class="nm">Azure</div><div style="width:90px"><div class="bar good"><span style="width:84%"></span></div></div><div class="meta">84</div></div>
+        <div class="row"><div class="plat-ico aws">AWS</div><div class="nm">AWS</div><div style="width:90px"><div class="bar warn"><span style="width:62%"></span></div></div><div class="meta">62</div></div>
+        <div class="row"><div class="plat-ico gcp">GCP</div><div class="nm">GCP</div><div style="width:90px"><div class="bar good"><span style="width:91%"></span></div></div><div class="meta">91</div></div>
+      </div></div>
+    </article>
+
+    <!-- 02 command palette ─────────────────────────────────── -->
+    <article class="finding">
+      <div class="f-num">02</div>
+      <div class="f-body">
+        <h3>No global search or ⌘K palette <span class="sev p0">P0 · blocker</span></h3>
+        <p class="f-prob">Across 3+ clouds there are dozens of VMs, buckets, databases. Finding "ERPAPP" today means clicking Azure → Dashboard → scrolling. Quick Actions are buried inside the agent view.</p>
+        <p class="f-rec"><b>Add a ⌘K command palette</b> indexing resources, knowledge entries, agent quick actions, and navigation. Acts as keyboard-first search across the entire estate.</p>
+      </div>
+      <div class="f-mock"><div class="mini">
+        <div class="mini-hdr">command palette · ⌘k</div>
+        <div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:9px 11px;margin-bottom:8px;font-size:12px;color:var(--text3)">Search resources, actions, knowledge…<span class="mono" style="float:right;color:var(--text5);font-size:10px">_</span></div>
+        <div class="mono" style="font-size:9px;color:var(--text5);text-transform:uppercase;letter-spacing:.1em;margin:8px 0 4px">Resources</div>
+        <div class="row" style="background:var(--accent-soft)"><div class="sd run"></div><div class="nm">ERPAPP</div><span class="pill muted mono" style="font-size:9px">Azure · VM</span></div>
+        <div class="row"><div class="sd run"></div><div class="nm">erp-db-prod</div><span class="pill muted mono" style="font-size:9px">AWS · RDS</span></div>
+        <div class="mono" style="font-size:9px;color:var(--text5);text-transform:uppercase;letter-spacing:.1em;margin:8px 0 4px">Actions</div>
+        <div class="row"><div class="sd" style="background:var(--accent)"></div><div class="nm">Run assessment on Azure</div></div>
+      </div></div>
+    </article>
+
+    <!-- 03 chat structured results ──────────────────────────── -->
+    <article class="finding">
+      <div class="f-num">03</div>
+      <div class="f-body">
+        <h3>Agent answers are plain text, even when structured <span class="sev p0">P0 · blocker</span></h3>
+        <p class="f-prob">Tool calls return rich data (VM list, cost breakdown, alerts) but the chat renders everything as <code class="mono" style="background:var(--bg3);padding:1px 5px;border-radius:3px;font-size:11px">white-space: pre-wrap</code> inside a bubble. Users can't sort, click into a resource, or copy a single cell.</p>
+        <p class="f-rec"><b>Render structured tool output as inline artifact cards</b> — tables for lists, score rings for assessments, status pills for health. Each row is a link into the resource detail.</p>
+      </div>
+      <div class="f-mock"><div class="mini">
+        <div class="mini-hdr">structured response · vm list</div>
+        <div class="tool-card">
+          <div class="tool-hd"><span>↳ list_vms</span><span class="ok">✓ 4 results · 412ms</span></div>
+          <table class="tbl">
+            <tr><th>Name</th><th>Status</th><th>Size</th></tr>
+            <tr><td>ERPAPP</td><td><span class="pill ok"><span class="pdot"></span>run</span></td><td class="mono">D4s_v3</td></tr>
+            <tr><td>web-01</td><td><span class="pill ok"><span class="pdot"></span>run</span></td><td class="mono">B2ms</td></tr>
+            <tr><td>db-bkp</td><td><span class="pill muted"><span class="pdot"></span>stop</span></td><td class="mono">E2s_v3</td></tr>
+          </table>
+        </div>
+      </div></div>
+    </article>
+
+    <!-- 04 alerts inbox ─────────────────────────────────────── -->
+    <article class="finding">
+      <div class="f-num">04</div>
+      <div class="f-body">
+        <h3>No centralised alerts inbox <span class="sev p0">P0 · blocker</span></h3>
+        <p class="f-prob">Defender alerts, CloudWatch alarms, GCP findings all exist as agent queries but there's no persistent inbox. Operators have to remember to ask.</p>
+        <p class="f-rec"><b>Add a left-rail Alerts view</b> that polls each connected platform, normalises severity, dedupes, and lets you triage (ack / silence / escalate / "ask agent about this"). Show unread count on the nav item.</p>
+      </div>
+      <div class="f-mock"><div class="mini">
+        <div class="mini-hdr">alerts inbox<span class="tag" style="background:var(--danger-soft);color:var(--danger)">3 critical</span></div>
+        <div class="alert crit"><div class="alert-ico">!</div><div><div class="alert-ti">Suspicious sign-in · ERPAPP</div><div class="alert-mt">Azure Defender · 2m ago</div></div><div class="alert-tm">02:14</div></div>
+        <div class="alert warn"><div class="alert-ico">!</div><div><div class="alert-ti">RDS CPU &gt; 90% · erp-db-prod</div><div class="alert-mt">CloudWatch · 11m ago</div></div><div class="alert-tm">02:05</div></div>
+        <div class="alert info"><div class="alert-ico">i</div><div><div class="alert-ti">Backup completed · web-01</div><div class="alert-mt">Azure · 1h ago</div></div><div class="alert-tm">01:18</div></div>
+      </div></div>
+    </article>
+
+    <!-- 05 emoji icons ──────────────────────────────────────── -->
+    <article class="finding">
+      <div class="f-num">05</div>
+      <div class="f-body">
+        <h3>Emoji-driven iconography reads as informal <span class="sev p1">P1 · polish</span></h3>
+        <p class="f-prob">Stat cards (💻📦🔒💾💬), action labels (⚡🔥🛡️), nav sections (☁️🔧) all rely on emoji. Renders inconsistently across OS and platforms, and undersells the enterprise positioning. Action labels also mix emoji with text inconsistently.</p>
+        <p class="f-rec"><b>Adopt a single stroke-icon system</b> (Lucide or Phosphor) at 14–16px, paired with the brand mark. Keep platform brand SVGs as-is. Treat emoji as a fallback only.</p>
+      </div>
+      <div class="f-mock"><div class="mini">
+        <div class="mini-hdr">icon system</div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:10px;text-align:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--accent-text)"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/><line x1="12" y1="16" x2="12" y2="20"/></svg><div class="mono" style="font-size:9px;color:var(--text4);margin-top:4px">vm</div></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:10px;text-align:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--accent-text)"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v6c0 1.7 4 3 9 3s9-1.3 9-3V5"/><path d="M3 11v6c0 1.7 4 3 9 3s9-1.3 9-3v-6"/></svg><div class="mono" style="font-size:9px;color:var(--text4);margin-top:4px">db</div></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:10px;text-align:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--accent-text)"><path d="M12 2L4 6v6c0 5 3.5 9.5 8 11 4.5-1.5 8-6 8-11V6l-8-4z"/></svg><div class="mono" style="font-size:9px;color:var(--text4);margin-top:4px">vault</div></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:10px;text-align:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--accent-text)"><polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><div class="mono" style="font-size:9px;color:var(--text4);margin-top:4px">action</div></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:10px;text-align:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--accent-text)"><path d="M21 16V8a2 2 0 00-1-1.7l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.7l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg><div class="mono" style="font-size:9px;color:var(--text4);margin-top:4px">cluster</div></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:10px;text-align:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--accent-text)"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15 15 0 010 20M12 2a15 15 0 000 20"/></svg><div class="mono" style="font-size:9px;color:var(--text4);margin-top:4px">network</div></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:10px;text-align:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--accent-text)"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg><div class="mono" style="font-size:9px;color:var(--text4);margin-top:4px">activity</div></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:10px;text-align:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--accent-text)"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="17" y2="17"/></svg><div class="mono" style="font-size:9px;color:var(--text4);margin-top:4px">search</div></div>
+        </div>
+      </div></div>
+    </article>
+
+    <!-- 06 assessment score ─────────────────────────────────── -->
+    <article class="finding">
+      <div class="f-num">06</div>
+      <div class="f-body">
+        <h3>Assessment "Score" is a black box <span class="sev p1">P1 · polish</span></h3>
+        <p class="f-prob">A single 0–100 number with one finding string. No category breakdown (security vs cost vs reliability vs performance), no historical trend, no remediation path.</p>
+        <p class="f-rec"><b>Decompose the score into four sub-scores</b> with a 30-day trendline, top findings ranked, and a one-click "Ask agent how to fix this".</p>
+      </div>
+      <div class="f-mock"><div class="mini">
+        <div class="mini-hdr">health · azure</div>
+        <div style="display:flex;gap:14px;align-items:center;margin-bottom:10px">
+          <div class="score-ring">
+            <svg width="88" height="88" viewBox="0 0 88 88">
+              <circle cx="44" cy="44" r="38" fill="none" stroke="var(--bg4)" stroke-width="6"/>
+              <circle cx="44" cy="44" r="38" fill="none" stroke="var(--good)" stroke-width="6" stroke-dasharray="201" stroke-dashoffset="40" stroke-linecap="round"/>
+            </svg>
+            <div class="score-val"><div class="v">84</div><div class="l">healthy</div></div>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;gap:6px">
+            <div><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text4);margin-bottom:3px"><span>Security</span><span class="mono">92</span></div><div class="bar good"><span style="width:92%"></span></div></div>
+            <div><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text4);margin-bottom:3px"><span>Cost</span><span class="mono">71</span></div><div class="bar warn"><span style="width:71%"></span></div></div>
+            <div><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text4);margin-bottom:3px"><span>Reliability</span><span class="mono">88</span></div><div class="bar good"><span style="width:88%"></span></div></div>
+            <div><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text4);margin-bottom:3px"><span>Perf</span><span class="mono">85</span></div><div class="bar good"><span style="width:85%"></span></div></div>
+          </div>
+        </div>
+      </div></div>
+    </article>
+
+    <!-- 07 resource filtering ───────────────────────────────── -->
+    <article class="finding">
+      <div class="f-num">07</div>
+      <div class="f-body">
+        <h3>Resource lists have no filter or search <span class="sev p1">P1 · polish</span></h3>
+        <p class="f-prob">The VM / EC2 / GCE panels list every resource without region, status, RG, tag or full-text filters. Fine for a demo with 4 VMs, breaks at scale.</p>
+        <p class="f-rec"><b>Add a filter bar</b> with status, region, resource group/project and free-text. Persist filters per platform in localStorage. Add column sort + CSV export.</p>
+      </div>
+      <div class="f-mock"><div class="mini">
+        <div class="mini-hdr">virtual machines</div>
+        <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+          <span class="chip">🔍 erp</span>
+          <span class="chip">● Running</span>
+          <span class="chip">📍 East US 2</span>
+          <span class="chip" style="background:var(--accent-soft);color:var(--accent-text);border-color:transparent">+ Add filter</span>
+        </div>
+        <div class="row"><div class="sd run"></div><div class="nm">ERPAPP</div><div class="meta">eastus2 · D4s_v3</div></div>
+        <div class="row"><div class="sd run"></div><div class="nm">erp-web-01</div><div class="meta">eastus2 · B2ms</div></div>
+        <div class="row"><div class="sd run"></div><div class="nm">erp-web-02</div><div class="meta">eastus2 · B2ms</div></div>
+      </div></div>
+    </article>
+
+    <!-- 08 connection state ─────────────────────────────────── -->
+    <article class="finding">
+      <div class="f-num">08</div>
+      <div class="f-body">
+        <h3>Connection state is just a green dot <span class="sev p1">P1 · polish</span></h3>
+        <p class="f-prob">"Connected" doesn't tell you when creds expire, what subscription/account is active, who connected it, or when data was last refreshed. Service principal secrets silently rotate out.</p>
+        <p class="f-rec"><b>Connections deserve their own settings page</b> with last-sync timestamp, expiry countdown, permission scope summary, and a per-tenant/subscription picker. Multi-account is table stakes for enterprise.</p>
+      </div>
+      <div class="f-mock"><div class="mini">
+        <div class="mini-hdr">connection · azure</div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><div class="plat-ico az">Az</div><div style="flex:1"><div style="font-size:12px;font-weight:600">credentinfotech · Production</div><div class="mono" style="font-size:10px;color:var(--text4)">tenant · b3a4…f201</div></div><span class="pill ok"><span class="pdot"></span>healthy</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:10.5px">
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:8px"><div class="mono" style="color:var(--text4);font-size:9px;text-transform:uppercase;margin-bottom:3px">Last sync</div><div style="color:var(--text2);font-weight:500">2 min ago</div></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:8px"><div class="mono" style="color:var(--text4);font-size:9px;text-transform:uppercase;margin-bottom:3px">Secret expires</div><div style="color:var(--warn);font-weight:500">in 14 days</div></div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:8px;grid-column:span 2"><div class="mono" style="color:var(--text4);font-size:9px;text-transform:uppercase;margin-bottom:3px">Scope</div><div style="color:var(--text2);font-weight:500">3 subscriptions · 47 resource groups</div></div>
+        </div>
+      </div></div>
+    </article>
+
+    <!-- 09 quick actions UX ─────────────────────────────────── -->
+    <article class="finding">
+      <div class="f-num">09</div>
+      <div class="f-body">
+        <h3>Quick Actions are a dense unsorted text list <span class="sev p1">P1 · polish</span></h3>
+        <p class="f-prob">13 actions on Azure dropped in one vertical column with no grouping, no icons, no favourites, no recently used. Hard to scan, easy to miss.</p>
+        <p class="f-rec"><b>Group actions by category</b> (Compute · Storage · Network · Security · Cost), surface a 4-action "Recently used" strip at top, and let users pin favourites.</p>
+      </div>
+      <div class="f-mock"><div class="mini">
+        <div class="mini-hdr">quick actions · grouped</div>
+        <div class="mono" style="font-size:9px;color:var(--text5);text-transform:uppercase;letter-spacing:.1em;margin-bottom:4px">★ Pinned</div>
+        <div class="row" style="background:var(--bg2)"><span style="color:var(--warn)">★</span><div class="nm">List all VMs with status</div></div>
+        <div class="row" style="background:var(--bg2)"><span style="color:var(--warn)">★</span><div class="nm">Backup status · ERPAPP</div></div>
+        <div class="mono" style="font-size:9px;color:var(--text5);text-transform:uppercase;letter-spacing:.1em;margin:8px 0 4px">Compute · 4</div>
+        <div class="row"><div class="nm" style="color:var(--text3)">List AKS clusters</div></div>
+        <div class="row"><div class="nm" style="color:var(--text3)">CPU usage · ERPAPP</div></div>
+        <div class="mono" style="font-size:9px;color:var(--text5);text-transform:uppercase;letter-spacing:.1em;margin:8px 0 4px">Security · 3</div>
+        <div class="row"><div class="nm" style="color:var(--text3)">Defender alerts</div></div>
+      </div></div>
+    </article>
+
+    <!-- 10 type scale ────────────────────────────────────────── -->
+    <article class="finding">
+      <div class="f-num">10</div>
+      <div class="f-body">
+        <h3>Type scale is too small &amp; too flat <span class="sev p1">P1 · polish</span></h3>
+        <p class="f-prob">Body copy ranges 10–13px throughout. KPI numbers (stat cards) are the same weight as labels. Nothing in the hierarchy says "this is the headline."</p>
+        <p class="f-rec"><b>Adopt a stricter scale</b>: 11/13/15 body, 18/24 panel titles, 32+ for hero numbers. Use JetBrains Mono for all numeric KPIs so dashboards read like a console.</p>
+      </div>
+      <div class="f-mock"><div class="mini">
+        <div class="mini-hdr">type scale</div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div><div class="mono" style="font-size:9px;color:var(--text4)">DISPLAY · 32 / 800</div><div style="font-size:32px;font-weight:800;letter-spacing:-.5px;line-height:1;font-family:'JetBrains Mono',monospace">$8,412</div></div>
+          <div><div class="mono" style="font-size:9px;color:var(--text4)">TITLE · 18 / 700</div><div style="font-size:18px;font-weight:700">Platform Dashboard</div></div>
+          <div><div class="mono" style="font-size:9px;color:var(--text4)">BODY · 13 / 500</div><div style="font-size:13px">Live data across your estate.</div></div>
+          <div><div class="mono" style="font-size:9px;color:var(--text4)">META · 11 / 600 mono</div><div class="mono" style="font-size:11px;color:var(--text4);text-transform:uppercase;letter-spacing:.08em">LAST SYNC · 2 MIN</div></div>
+        </div>
+      </div></div>
+    </article>
+
+    <!-- 11 workspaces ─────────────────────────────────────────── -->
+    <article class="finding">
+      <div class="f-num">11</div>
+      <div class="f-body">
+        <h3>One credential set per platform — no workspace model <span class="sev p2">P2 · later</span></h3>
+        <p class="f-prob">Enterprises run prod / staging / dev across multiple subscriptions, accounts, projects. The app assumes one Azure tenant, one AWS account, one GCP project.</p>
+        <p class="f-rec"><b>Introduce Workspaces</b> (or Environments) — a switcher in the top nav between, e.g., "SRDN Production" and "SRDN Lab". Each workspace owns its own connections, knowledge and assessment history.</p>
+      </div>
+      <div class="f-mock"><div class="mini">
+        <div class="mini-hdr">workspace switcher</div>
+        <div class="row" style="background:var(--accent-soft);color:var(--text)"><div style="width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,#3b82f6,#7c3aed)"></div><div class="nm">SRDN Production</div><span class="pill ok"><span class="pdot"></span>3 clouds</span></div>
+        <div class="row"><div style="width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,#f59e0b,#ef4444)"></div><div class="nm">SRDN Lab</div><span class="pill muted"><span class="pdot"></span>1 cloud</span></div>
+        <div class="row"><div style="width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,#10b981,#3b82f6)"></div><div class="nm">Client · Acme Corp</div><span class="pill muted"><span class="pdot"></span>2 clouds</span></div>
+        <div class="row" style="color:var(--accent-text)"><span style="font-size:14px">+</span><div class="nm">New workspace</div></div>
+      </div></div>
+    </article>
+
+    <!-- 12 keyboard ──────────────────────────────────────────── -->
+    <article class="finding">
+      <div class="f-num">12</div>
+      <div class="f-body">
+        <h3>No keyboard shortcuts <span class="sev p2">P2 · later</span></h3>
+        <p class="f-prob">Power users running an IT platform live in the keyboard. Everything today is mouse-driven.</p>
+        <p class="f-rec"><b>Wire a small shortcut map</b>: <span class="mono" style="background:var(--bg);padding:1px 5px;border-radius:3px;font-size:11px">⌘K</span> palette, <span class="mono" style="background:var(--bg);padding:1px 5px;border-radius:3px;font-size:11px">g a</span> goto agent, <span class="mono" style="background:var(--bg);padding:1px 5px;border-radius:3px;font-size:11px">g d</span> goto dashboard, <span class="mono" style="background:var(--bg);padding:1px 5px;border-radius:3px;font-size:11px">/</span> focus chat, <span class="mono" style="background:var(--bg);padding:1px 5px;border-radius:3px;font-size:11px">?</span> show all. Discoverable from a help overlay.</p>
+      </div>
+      <div class="f-mock"><div class="mini">
+        <div class="mini-hdr">shortcuts</div>
+        <div style="display:flex;flex-direction:column;gap:6px;font-size:11.5px">
+          <div style="display:flex;align-items:center;gap:10px"><span class="mono" style="background:var(--bg2);border:1px solid var(--border);padding:2px 7px;border-radius:4px;font-size:10px">⌘ K</span><span style="color:var(--text3)">Open command palette</span></div>
+          <div style="display:flex;align-items:center;gap:10px"><span class="mono" style="background:var(--bg2);border:1px solid var(--border);padding:2px 7px;border-radius:4px;font-size:10px">g d</span><span style="color:var(--text3)">Go to dashboard</span></div>
+          <div style="display:flex;align-items:center;gap:10px"><span class="mono" style="background:var(--bg2);border:1px solid var(--border);padding:2px 7px;border-radius:4px;font-size:10px">g a</span><span style="color:var(--text3)">Go to AI agent</span></div>
+          <div style="display:flex;align-items:center;gap:10px"><span class="mono" style="background:var(--bg2);border:1px solid var(--border);padding:2px 7px;border-radius:4px;font-size:10px">/</span><span style="color:var(--text3)">Focus chat input</span></div>
+          <div style="display:flex;align-items:center;gap:10px"><span class="mono" style="background:var(--bg2);border:1px solid var(--border);padding:2px 7px;border-radius:4px;font-size:10px">⇧ ?</span><span style="color:var(--text3)">Show all shortcuts</span></div>
+        </div>
+      </div></div>
+    </article>
+
+  </div>
+</section>
+
+<!-- ═══════════ BIG MOCKUP — UNIFIED HOME ════════════════════════ -->
+<section class="sect">
+  <div class="sect-eyebrow">03 — Vision · The unified home</div>
+  <h2 class="sect-title">A first screen that finally earns the word "unified."</h2>
+  <p class="sect-desc">All three findings (01, 02, 04) compose into one new view. Cross-cloud KPIs at the top, platform health bars, a live alert stream, and a global ⌘K palette overlaid. The current per-platform dashboards become drill-downs from here.</p>
+
+  <div class="mockup-frame">
+    <div class="mf-chrome">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <span>portal.srdn.com</span>
+      <div class="url">srdn.com/overview</div>
+    </div>
+    <div class="mf-body">
+
+      <!-- sidebar -->
+      <aside class="mf-side">
+        <div class="ms-brand">
+          <div class="ms-logo">S</div>
+          <div><div class="ms-brand-name">SRDN</div><div class="ms-brand-sub">Unified IT · Production</div></div>
+        </div>
+        <div class="ms-item active">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          Overview
+        </div>
+        <div class="ms-item">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2v6a3 3 0 003 3h6a3 3 0 003-3V2"/><path d="M6 22v-6a3 3 0 013-3h6a3 3 0 013 3v6"/></svg>
+          Alerts
+          <span class="ct" style="color:var(--danger);background:var(--danger-soft)">3</span>
+        </div>
+        <div class="ms-item">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="17" y2="17"/></svg>
+          Resources<span class="ct">247</span>
+        </div>
+        <div class="ms-item">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zM2 12h20M12 2a15 15 0 010 20M12 2a15 15 0 000 20"/></svg>
+          Cost
+        </div>
+
+        <div class="ms-sect">Clouds</div>
+        <div class="ms-item"><div class="ico plat-ico az" style="width:14px;height:14px;font-size:7px">Az</div>Azure<span class="live"></span></div>
+        <div class="ms-item"><div class="ico plat-ico aws" style="width:14px;height:14px;font-size:7px">AW</div>AWS<span class="live"></span></div>
+        <div class="ms-item"><div class="ico plat-ico gcp" style="width:14px;height:14px;font-size:7px">GC</div>GCP<span class="live"></span></div>
+        <div class="ms-item" style="color:var(--text5)"><div class="ico plat-ico ora" style="width:14px;height:14px;font-size:7px">OR</div>Oracle<span class="ct">soon</span></div>
+
+        <div class="ms-sect">Tools</div>
+        <div class="ms-item">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          PatchMaster
+        </div>
+        <div class="ms-item">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="3" r="1"/><circle cx="12" cy="21" r="1"/><circle cx="3" cy="12" r="1"/><circle cx="21" cy="12" r="1"/></svg>
+          AI Agent
+        </div>
+        <div class="ms-item">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2l2 4h4l-4 4 2 4-6-3-6 3 2-4-4-4h4z"/></svg>
+          Knowledge
+        </div>
+      </aside>
+
+      <!-- main column -->
+      <div style="display:flex;flex-direction:column">
+
+        <!-- topbar -->
+        <header class="mf-top">
+          <div>
+            <div class="mt-title">Overview</div>
+            <div class="mt-crumbs">SRDN PRODUCTION / ALL CLOUDS</div>
+          </div>
+          <div class="mt-search">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="17" y2="17"/></svg>
+            <span>Search resources, actions, knowledge…</span>
+            <span class="kbd">⌘ K</span>
+          </div>
+          <button class="mt-icon-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>
+            <span class="badge">3</span>
+          </button>
+          <button class="mt-icon-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+          </button>
+          <div class="mt-avatar">R</div>
+        </header>
+
+        <!-- main content -->
+        <div class="mf-main">
+
+          <h2 class="mm-hello">Good evening, Rupesh.<span class="sub">3 clouds healthy · 12 active alerts · spending tracking <span style="color:var(--good)">3% under</span> budget this month.</span></h2>
+
+          <!-- KPIs -->
+          <div class="kpis">
+            <div class="kpi">
+              <div class="lbl"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/><line x1="12" y1="16" x2="12" y2="20"/></svg>Resources</div>
+              <div class="v">247</div>
+              <div class="delta up">▲ 12 <span style="color:var(--text4)">vs last week</span></div>
+              <svg class="spark" width="60" height="22" viewBox="0 0 60 22"><polyline fill="none" stroke="var(--accent)" stroke-width="1.5" points="0,16 10,14 20,15 30,11 40,9 50,6 60,4"/></svg>
+            </div>
+            <div class="kpi">
+              <div class="lbl"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zM2 12h20"/></svg>Cost · MTD</div>
+              <div class="v">$8,412</div>
+              <div class="delta down">▼ 3% <span style="color:var(--text4)">vs forecast</span></div>
+              <svg class="spark" width="60" height="22" viewBox="0 0 60 22"><polyline fill="none" stroke="var(--good)" stroke-width="1.5" points="0,4 10,7 20,5 30,9 40,8 50,12 60,11"/></svg>
+            </div>
+            <div class="kpi">
+              <div class="lbl"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L4 6v6c0 5 3.5 9.5 8 11 4.5-1.5 8-6 8-11V6l-8-4z"/></svg>Health</div>
+              <div class="v">87<span class="u">/100</span></div>
+              <div class="delta up">▲ 4 pts <span style="color:var(--text4)">vs last scan</span></div>
+              <svg class="spark" width="60" height="22" viewBox="0 0 60 22"><polyline fill="none" stroke="var(--good)" stroke-width="1.5" points="0,14 10,12 20,13 30,10 40,8 50,7 60,5"/></svg>
+            </div>
+            <div class="kpi">
+              <div class="lbl" style="color:var(--warn)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.3 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12" y2="17"/></svg>Alerts</div>
+              <div class="v" style="color:var(--warn)">12</div>
+              <div class="delta flat"><span style="color:var(--danger)">3 critical</span> · 9 warn</div>
+              <svg class="spark" width="60" height="22" viewBox="0 0 60 22"><polyline fill="none" stroke="var(--warn)" stroke-width="1.5" points="0,12 10,8 20,11 30,6 40,9 50,4 60,7"/></svg>
+            </div>
+          </div>
+
+          <!-- platforms + alerts -->
+          <div class="grid-2">
+
+            <div class="panel">
+              <div class="panel-hd">
+                <h4>Platform health</h4>
+                <span class="ct">3 connected</span>
+                <a href="#" class="more">View all →</a>
+              </div>
+              <div class="panel-bd">
+                <div class="plat-row">
+                  <div class="plat-ico az">Az</div>
+                  <div class="plat-info"><div class="plat-nm">Microsoft Azure</div><div class="plat-mt">42 VMs · 8 RGs · last sync 2m</div></div>
+                  <div class="bar good"><span style="width:84%"></span></div>
+                  <span class="pill ok"><span class="pdot"></span>healthy</span>
+                  <span class="mono" style="text-align:right;color:var(--text3);font-weight:600">84</span>
+                </div>
+                <div class="plat-row">
+                  <div class="plat-ico aws">AWS</div>
+                  <div class="plat-info"><div class="plat-nm">Amazon Web Services</div><div class="plat-mt">36 EC2 · 12 S3 · last sync 1m</div></div>
+                  <div class="bar warn"><span style="width:62%"></span></div>
+                  <span class="pill warn"><span class="pdot"></span>warn</span>
+                  <span class="mono" style="text-align:right;color:var(--text3);font-weight:600">62</span>
+                </div>
+                <div class="plat-row">
+                  <div class="plat-ico gcp">GCP</div>
+                  <div class="plat-info"><div class="plat-nm">Google Cloud Platform</div><div class="plat-mt">18 GCE · 4 GKE · last sync 3m</div></div>
+                  <div class="bar good"><span style="width:91%"></span></div>
+                  <span class="pill ok"><span class="pdot"></span>healthy</span>
+                  <span class="mono" style="text-align:right;color:var(--text3);font-weight:600">91</span>
+                </div>
+                <div class="plat-row" style="opacity:.5">
+                  <div class="plat-ico ora">OR</div>
+                  <div class="plat-info"><div class="plat-nm">Oracle Cloud</div><div class="plat-mt">not connected</div></div>
+                  <div></div>
+                  <span class="pill muted"><span class="pdot"></span>soon</span>
+                  <span></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-hd">
+                <h4>Active alerts</h4>
+                <span class="ct" style="color:var(--danger);background:var(--danger-soft)">3 critical</span>
+                <a href="#" class="more">Inbox →</a>
+              </div>
+              <div class="panel-bd" style="padding:0">
+                <div class="alert crit"><div class="alert-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 9v4M12 17h0"/><circle cx="12" cy="12" r="10"/></svg></div><div><div class="alert-ti">Suspicious sign-in · ERPAPP</div><div class="alert-mt">Azure Defender · sev: high</div></div><div class="alert-tm">02:14</div></div>
+                <div class="alert crit"><div class="alert-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 9v4M12 17h0"/><circle cx="12" cy="12" r="10"/></svg></div><div><div class="alert-ti">RDS CPU &gt; 90% · erp-db-prod</div><div class="alert-mt">CloudWatch · sustained 12m</div></div><div class="alert-tm">02:05</div></div>
+                <div class="alert warn"><div class="alert-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10.3 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h0"/></svg></div><div><div class="alert-ti">Key Vault secret expires &lt; 14 days</div><div class="alert-mt">Azure · prod-kv</div></div><div class="alert-tm">01:42</div></div>
+                <div class="alert warn"><div class="alert-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10.3 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg></div><div><div class="alert-ti">Untagged GCE instances · 4 found</div><div class="alert-mt">GCP · cost policy</div></div><div class="alert-tm">01:18</div></div>
+                <div class="alert info"><div class="alert-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12" y2="16"/></svg></div><div><div class="alert-ti">Backup completed · web-01</div><div class="alert-mt">Azure · success</div></div><div class="alert-tm">00:45</div></div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <!-- command palette overlay -->
+      <div class="cmdk">
+        <div class="cmdk-inp">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="17" y2="17"/></svg>
+          erp<span class="caret"></span>
+        </div>
+        <div class="cmdk-sect">Resources · 3</div>
+        <div class="cmdk-row on">
+          <div class="ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/></svg></div>
+          ERPAPP · Production ERP server
+          <span class="tail">Azure · VM</span>
+        </div>
+        <div class="cmdk-row">
+          <div class="ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v6c0 1.7 4 3 9 3s9-1.3 9-3V5"/></svg></div>
+          erp-db-prod
+          <span class="tail">AWS · RDS</span>
+        </div>
+        <div class="cmdk-row">
+          <div class="ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/></svg></div>
+          erp-web-01
+          <span class="tail">Azure · VM</span>
+        </div>
+        <div class="cmdk-sect">Actions</div>
+        <div class="cmdk-row">
+          <div class="ico" style="background:var(--accent-soft);color:var(--accent-text)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+          Ask agent about ERPAPP backup status
+          <span class="tail">↵</span>
+        </div>
+        <div class="cmdk-foot">
+          <span><span class="kbd">↑↓</span>navigate</span>
+          <span><span class="kbd">↵</span>open</span>
+          <span><span class="kbd">esc</span>close</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ BIG MOCKUP — REIMAGINED CHAT ════════════════════ -->
+<section class="sect">
+  <div class="sect-eyebrow">04 — Vision · The agent, with eyes</div>
+  <h2 class="sect-title">Tool results as artifacts, not paragraphs.</h2>
+  <p class="sect-desc">When the agent calls <span class="mono" style="background:var(--bg2);padding:1px 6px;border-radius:3px;font-size:13px;border:1px solid var(--border)">list_vms</span> or <span class="mono" style="background:var(--bg2);padding:1px 6px;border-radius:3px;font-size:13px;border:1px solid var(--border)">get_cost_breakdown</span> it should drop a structured card into the conversation — tables, score rings, charts — that the user can scan, sort, click and pin. Plain prose stays prose.</p>
+
+  <div class="mockup-frame">
+    <div class="mf-chrome">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <span>portal.srdn.com / azure / agent</span>
+      <div class="url">srdn.com/azure/agent</div>
+    </div>
+    <div style="display:grid;grid-template-columns:200px 1fr 280px;min-height:620px">
+
+      <!-- mini sidebar -->
+      <aside class="mf-side" style="border-right:1px solid var(--border)">
+        <div class="ms-brand"><div class="ms-logo">S</div><div><div class="ms-brand-name">SRDN</div><div class="ms-brand-sub">Azure agent</div></div></div>
+        <div class="ms-sect">Threads</div>
+        <div class="ms-item active"><span class="sd run"></span>ERPAPP investigation<span class="ct">12</span></div>
+        <div class="ms-item"><span class="sd stop"></span>Cost review · April</div>
+        <div class="ms-item"><span class="sd stop"></span>Backup audit</div>
+        <div class="ms-item"><span class="sd stop"></span>Defender triage</div>
+        <div class="ms-sect">Pinned artifacts</div>
+        <div class="ms-item" style="font-size:11px">📊 VM inventory · 14 May</div>
+        <div class="ms-item" style="font-size:11px">💰 Cost by RG · MTD</div>
+      </aside>
+
+      <!-- chat -->
+      <section style="display:flex;flex-direction:column;background:var(--bg)">
+        <div style="padding:14px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px">
+          <div class="plat-ico az" style="width:30px;height:30px;border-radius:8px;font-size:11px">Az</div>
+          <div><div style="font-size:14px;font-weight:700">AI Agent · Azure</div><div class="mono" style="font-size:10px;color:var(--text4)">Claude Sonnet · 13 tools available · context · 4 turns</div></div>
+          <span class="pill ok" style="margin-left:auto"><span class="pdot"></span>Live</span>
+        </div>
+
+        <div class="chat-blk" style="flex:1;overflow:auto">
+
+          <div class="chat-msg u">
+            <div class="av">R</div>
+            <div class="chat-bb">Show me production VMs in East US 2 and flag any that haven't been backed up in 7 days.</div>
+          </div>
+
+          <div class="chat-msg a">
+            <div class="av">A</div>
+            <div style="flex:1">
+              <div class="chat-bb">Found <b>4 VMs</b> in <span class="mono" style="background:var(--bg2);padding:1px 5px;border-radius:3px;font-size:11.5px">eastus2</span> tagged <span class="mono" style="background:var(--bg2);padding:1px 5px;border-radius:3px;font-size:11.5px">env=prod</span>. <span style="color:var(--warn)">One is past the 7-day backup SLA</span> — <b>db-bkp</b>, last successful recovery point 11 days ago.</div>
+
+              <div class="tool-card">
+                <div class="tool-hd"><span>↳ list_vms</span><span style="margin-left:auto;color:var(--good)">✓ 4 results · 412 ms</span></div>
+                <table class="tbl">
+                  <tr><th>Name</th><th>Status</th><th>Size</th><th>RG</th><th>Last backup</th></tr>
+                  <tr><td>ERPAPP</td><td><span class="pill ok"><span class="pdot"></span>running</span></td><td class="mono">D4s_v3</td><td class="mono">rg-erp-prod</td><td class="mono" style="color:var(--good)">2h ago</td></tr>
+                  <tr><td>erp-web-01</td><td><span class="pill ok"><span class="pdot"></span>running</span></td><td class="mono">B2ms</td><td class="mono">rg-erp-prod</td><td class="mono" style="color:var(--good)">6h ago</td></tr>
+                  <tr><td>erp-web-02</td><td><span class="pill ok"><span class="pdot"></span>running</span></td><td class="mono">B2ms</td><td class="mono">rg-erp-prod</td><td class="mono" style="color:var(--good)">6h ago</td></tr>
+                  <tr><td>db-bkp</td><td><span class="pill muted"><span class="pdot"></span>stopped</span></td><td class="mono">E2s_v3</td><td class="mono">rg-erp-prod</td><td class="mono" style="color:var(--danger)">11d ago ⚠</td></tr>
+                </table>
+                <div class="tool-foot">
+                  <span class="chip">📌 Pin</span>
+                  <span class="chip">⬇ CSV</span>
+                  <span class="chip">🔗 Open in Azure</span>
+                  <span style="margin-left:auto;color:var(--text5)">3 healthy · 1 needs attention</span>
+                </div>
+              </div>
+
+              <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
+                <span class="chip">▶ Fix db-bkp backup policy</span>
+                <span class="chip">▶ Show RPO timeline</span>
+                <span class="chip">▶ Compare against last week</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- input -->
+        <div style="padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:9px;align-items:flex-end">
+          <div style="flex:1;background:var(--bg2);border:1.5px solid var(--border);border-radius:9px;padding:10px 13px;font-size:12.5px;color:var(--text3);min-height:42px">Ask anything about Azure…</div>
+          <button style="width:42px;height:42px;background:var(--accent);color:#fff;border:none;border-radius:9px;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg></button>
+        </div>
+      </section>
+
+      <!-- right rail · context -->
+      <aside style="background:var(--bg1);border-left:1px solid var(--border);padding:14px;overflow:auto;display:flex;flex-direction:column;gap:14px">
+        <div>
+          <div class="mono" style="font-size:9px;color:var(--text5);text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px">Context this turn</div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:11px;color:var(--text3);line-height:1.55">
+            <div style="display:flex;justify-content:space-between"><span>Memory entries</span><span class="mono" style="color:var(--text2)">14</span></div>
+            <div style="display:flex;justify-content:space-between;margin-top:4px"><span>Conversation turns</span><span class="mono" style="color:var(--text2)">4</span></div>
+            <div style="display:flex;justify-content:space-between;margin-top:4px"><span>Live API calls</span><span class="mono" style="color:var(--text2)">1</span></div>
+            <div style="display:flex;justify-content:space-between;margin-top:4px"><span>Tokens</span><span class="mono" style="color:var(--text2)">2.4k / 200k</span></div>
+          </div>
+        </div>
+        <div>
+          <div class="mono" style="font-size:9px;color:var(--text5);text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px">Quick actions · pinned</div>
+          <div style="display:flex;flex-direction:column;gap:5px">
+            <button class="chip" style="justify-content:flex-start;width:100%">⭐ List all VMs with status</button>
+            <button class="chip" style="justify-content:flex-start;width:100%">⭐ Backup of ERPAPP</button>
+            <button class="chip" style="justify-content:flex-start;width:100%">⭐ Cost breakdown · this month</button>
+          </div>
+        </div>
+        <div>
+          <div class="mono" style="font-size:9px;color:var(--text5);text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px">Recent knowledge</div>
+          <div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:9px;font-size:11px;color:var(--text3);line-height:1.5">
+            <div style="display:flex;gap:6px;margin-bottom:5px"><span class="pill bad" style="font-size:9px">critical</span><span style="color:var(--text);font-weight:600">ERPAPP is the production ERP</span></div>
+            <div style="color:var(--text4);font-size:10.5px">RTO 4h · RPO 1h · DR site in Central US</div>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ ROADMAP ═══════════════════════════════════════ -->
+<section class="sect">
+  <div class="sect-eyebrow">05 — Suggested rollout</div>
+  <h2 class="sect-title">Three phases, each shippable on its own.</h2>
+  <p class="sect-desc">P0 work removes the blockers — the cross-platform home, search and chat artifacts. P1 polishes the surface. P2 adds capability that pays off once the foundation is in place.</p>
+
+  <div class="roadmap">
+    <div class="rmcol">
+      <div class="rm-hd"><h4>Phase 1 · Foundation</h4><span class="est">~2 wks</span></div>
+      <div class="rm-item"><span class="num">01</span><span>Build the Overview workspace with cross-cloud KPIs + health bars.</span></div>
+      <div class="rm-item"><span class="num">02</span><span>Ship a ⌘K command palette indexing resources, actions and nav.</span></div>
+      <div class="rm-item"><span class="num">03</span><span>Render tool results as structured artifact cards (tables, rings, charts).</span></div>
+      <div class="rm-item"><span class="num">04</span><span>Add the centralized Alerts inbox with severity normalisation.</span></div>
+    </div>
+    <div class="rmcol">
+      <div class="rm-hd"><h4>Phase 2 · Polish</h4><span class="est">~1 wk</span></div>
+      <div class="rm-item"><span class="num">05</span><span>Swap emoji for a single stroke-icon system (Lucide).</span></div>
+      <div class="rm-item"><span class="num">06</span><span>Break Assessment score into 4 sub-scores with a 30d trend.</span></div>
+      <div class="rm-item"><span class="num">07</span><span>Filter / sort / search on every resource list.</span></div>
+      <div class="rm-item"><span class="num">08</span><span>Connection settings page with sync state + secret-expiry warnings.</span></div>
+      <div class="rm-item"><span class="num">09</span><span>Group and pin Quick Actions; surface recently used.</span></div>
+      <div class="rm-item"><span class="num">10</span><span>Tighten type scale; commit to JetBrains Mono for numerics.</span></div>
+    </div>
+    <div class="rmcol">
+      <div class="rm-hd"><h4>Phase 3 · Scale</h4><span class="est">~3 wks</span></div>
+      <div class="rm-item"><span class="num">11</span><span>Workspaces / Environments model — multi-tenant credential sets.</span></div>
+      <div class="rm-item"><span class="num">12</span><span>Keyboard shortcut map with discoverable help overlay.</span></div>
+      <div class="rm-item"><span class="num">+</span><span>Unified cost dashboard with anomaly detection.</span></div>
+      <div class="rm-item"><span class="num">+</span><span>Pinned artifacts library — save tool results as living widgets.</span></div>
+      <div class="rm-item"><span class="num">+</span><span>Audit log for every agent action (already partially in <span class="mono" style="background:var(--bg);padding:1px 5px;border-radius:3px;font-size:11px">actions</span>).</span></div>
+    </div>
+  </div>
+</section>
+
+<div style="margin-top:60px;padding-top:24px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text4)">
+  <span>SRDN UNIFIED IT · ENHANCEMENT REVIEW v1</span>
+  <span>END OF DOCUMENT</span>
+</div>
+
+</body>
+</html>

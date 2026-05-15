@@ -1,2 +1,8 @@
 import adapter from '@sveltejs/adapter-node';
-export default { kit: { adapter: adapter() } };
+
+export default {
+  kit: {
+    adapter: adapter(),
+    prerender: { handleHttpError: 'warn' }
+  }
+};
