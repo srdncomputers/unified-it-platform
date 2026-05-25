@@ -1,425 +1,478 @@
-import initSqlJs from 'sql.js';
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
-import { join } from 'path';
+// memory.js — Supabase backend (replaces sql.js SQLite)
+// Keeps identical function signatures so all existing API routes work unchanged
+import { createClient } from '@supabase/supabase-js';
 
-const DATA_DIR = join(process.cwd(), 'data');
-const DB_PATH  = join(DATA_DIR, 'platform.db');
+const SUPABASE_URL  = 'https://bjmfqjypqysegvajpvui.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJqbWZxanlwcXlzZWd2YWpwdnVpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1ODYwMTQsImV4cCI6MjA5NTE2MjAxNH0.JbL4437VmiMCKD8K36LTvukypeLUqPKPpvATWXqsiw0';
 
-let _db = null;
+// Server-side client (used in +server.js routes)
+let _supabase = null;
 
-export async function getDB() {
-  if (_db) return _db;
-  if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
-  const SQL = await initSqlJs();
-  if (existsSync(DB_PATH)) {
-    _db = new SQL.Database(readFileSync(DB_PATH));
-  } else {
-    _db = new SQL.Database();
+export function getDB() {
+  if (!_supabase) {
+    _supabase = createClient(SUPABASE_URL, SUPABASE_ANON, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
   }
-  initSchema();
-  console.log('✅ Platform DB ready');
-  return _db;
+  return _supabase;
 }
 
-function save() {
-  if (!_db) return;
-  writeFileSync(DB_PATH, Buffer.from(_db.export()));
-}
-
-function initSchema() {
-  _db.run(`
-    CREATE TABLE IF NOT EXISTS connectors (
-      id          INTEGER PRIMARY KEY AUTOINCREMENT,
-      platform    TEXT NOT NULL UNIQUE,
-      name        TEXT,
-      status      TEXT DEFAULT 'disconnected',
-      credentials TEXT,
-      connected_at TEXT,
-      last_scan   TEXT
-    );
-    CREATE TABLE IF NOT EXISTS infrastructure (
-      id            INTEGER PRIMARY KEY AUTOINCREMENT,
-      platform      TEXT NOT NULL,
-      resource_type TEXT NOT NULL,
-      name          TEXT NOT NULL,
-      resource_group TEXT,
-      location      TEXT,
-      size          TEXT,
-      status        TEXT,
-      properties    TEXT,
-      last_updated  TEXT DEFAULT (datetime('now')),
-      UNIQUE(platform, resource_type, name)
-    );
-    CREATE TABLE IF NOT EXISTS knowledge_base (
-      id         INTEGER PRIMARY KEY AUTOINCREMENT,
-      platform   TEXT DEFAULT 'global',
-      category   TEXT NOT NULL,
-      title      TEXT NOT NULL,
-      content    TEXT NOT NULL,
-      priority   TEXT DEFAULT 'normal',
-      created_at TEXT DEFAULT (datetime('now'))
-    );
-    CREATE TABLE IF NOT EXISTS conversations (
-      id             INTEGER PRIMARY KEY AUTOINCREMENT,
-      platform       TEXT DEFAULT 'global',
-      user_message   TEXT NOT NULL,
-      agent_response TEXT NOT NULL,
-      created_at     TEXT DEFAULT (datetime('now'))
-    );
-    CREATE TABLE IF NOT EXISTS actions_log (
-      id           INTEGER PRIMARY KEY AUTOINCREMENT,
-      platform     TEXT,
-      action_type  TEXT NOT NULL,
-      description  TEXT NOT NULL,
-      status       TEXT DEFAULT 'success',
-      created_at   TEXT DEFAULT (datetime('now'))
-    );
-    CREATE TABLE IF NOT EXISTS assessments (
-      id          INTEGER PRIMARY KEY AUTOINCREMENT,
-      platform    TEXT NOT NULL,
-      summary     TEXT,
-      findings    TEXT,
-      score       INTEGER DEFAULT 0,
-      created_at  TEXT DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS patch_runbooks (
-      id            INTEGER PRIMARY KEY AUTOINCREMENT,
-      name          TEXT NOT NULL,
-      description   TEXT,
-      platform      TEXT DEFAULT 'azure',
-      patch_type    TEXT DEFAULT 'weekend',
-      scheduled_date TEXT,
-      scheduled_time TEXT,
-      maintenance_window_hours INTEGER DEFAULT 4,
-      status        TEXT DEFAULT 'draft',
-      created_by    TEXT DEFAULT 'Administrator',
-      created_at    TEXT DEFAULT (datetime('now')),
-      updated_at    TEXT DEFAULT (datetime('now'))
-    );
-    CREATE TABLE IF NOT EXISTS patch_servers (
-      id            INTEGER PRIMARY KEY AUTOINCREMENT,
-      runbook_id    INTEGER NOT NULL,
-      sequence_no   INTEGER NOT NULL,
-      server_name   TEXT NOT NULL,
-      platform      TEXT DEFAULT 'azure',
-      resource_group TEXT,
-      server_type   TEXT DEFAULT 'VM',
-      assigned_to   TEXT,
-      estimated_mins INTEGER DEFAULT 30,
-      patch_notes   TEXT,
-      status        TEXT DEFAULT 'pending',
-      started_at    TEXT,
-      completed_at  TEXT,
-      FOREIGN KEY (runbook_id) REFERENCES patch_runbooks(id)
-    );
-    CREATE TABLE IF NOT EXISTS patch_checklist_templates (
-      id         INTEGER PRIMARY KEY AUTOINCREMENT,
-      type       TEXT NOT NULL,
-      phase      TEXT NOT NULL,
-      item       TEXT NOT NULL,
-      is_default INTEGER DEFAULT 1
-    );
-    CREATE TABLE IF NOT EXISTS patch_checklists (
-      id          INTEGER PRIMARY KEY AUTOINCREMENT,
-      server_id   INTEGER NOT NULL,
-      phase       TEXT NOT NULL,
-      item        TEXT NOT NULL,
-      checked     INTEGER DEFAULT 0,
-      checked_by  TEXT,
-      checked_at  TEXT,
-      FOREIGN KEY (server_id) REFERENCES patch_servers(id)
-    );
-    CREATE TABLE IF NOT EXISTS patch_team (
-      id         INTEGER PRIMARY KEY AUTOINCREMENT,
-      runbook_id INTEGER NOT NULL,
-      name       TEXT NOT NULL,
-      role       TEXT,
-      email      TEXT,
-      phone      TEXT,
-      FOREIGN KEY (runbook_id) REFERENCES patch_runbooks(id)
-    );
-  `);
-
-  // Seed default checklist templates if empty
-  const existing = query(`SELECT COUNT(*) as n FROM patch_checklist_templates`);
-  if ((existing[0]?.n || 0) === 0) {
-    const preItems = [
-      'Verify backup completed successfully',
-      'Confirm maintenance window approved',
-      'Notify application team',
-      'Check disk space (>20% free)',
-      'Stop dependent services/applications',
-      'Take VM snapshot (if applicable)',
-      'Verify monitoring alerts suppressed',
-    ];
-    const postItems = [
-      'Verify server is reachable (ping/RDP)',
-      'Check all services started successfully',
-      'Verify application is responding',
-      'Review event logs for errors',
-      'Confirm patch applied (check update history)',
-      'Re-enable monitoring alerts',
-      'Update CMDB / ticket with completion',
-    ];
-    preItems.forEach(item  => _db.run(`INSERT INTO patch_checklist_templates (type,phase,item) VALUES ('VM','pre',?)`,  [item]));
-    postItems.forEach(item => _db.run(`INSERT INTO patch_checklist_templates (type,phase,item) VALUES ('VM','post',?)`, [item]));
+// Helper: get current user ID from session cookie
+// API routes pass the auth header from the request
+async function getUserId(authHeader = null) {
+  const sb = getDB();
+  if (authHeader) {
+    const token = authHeader.replace('Bearer ', '');
+    const { data: { user } } = await sb.auth.getUser(token);
+    return user?.id || null;
   }
-
-  save();
-}
-
-function query(sql, params = []) {
-  const stmt = _db.prepare(sql);
-  stmt.bind(params);
-  const rows = [];
-  while (stmt.step()) rows.push(stmt.getAsObject());
-  stmt.free();
-  return rows;
-}
-
-function run(sql, params = []) {
-  _db.run(sql, params);
-  save();
+  const { data: { user } } = await sb.auth.getUser();
+  return user?.id || null;
 }
 
 // ── Connectors ────────────────────────────────────────
-export async function getConnector(platform) {
-  await getDB();
-  return query(`SELECT * FROM connectors WHERE platform=?`, [platform])[0] || null;
+export async function getConnector(platform, userId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return null;
+  const { data } = await sb.from('cloud_accounts')
+    .select('*')
+    .eq('user_id', uid)
+    .eq('provider', platform)
+    .order('created_at')
+    .limit(1)
+    .single();
+  if (!data) return null;
+  return {
+    id: data.id,
+    platform: data.provider,
+    name: data.label,
+    status: data.status,
+    credentials: data.credentials,
+    connected_at: data.updated_at,
+    last_scan: data.last_scanned,
+  };
 }
-export async function getAllConnectors() {
-  await getDB();
-  return query(`SELECT platform, name, status, connected_at, last_scan FROM connectors`);
+
+export async function getAllConnectors(userId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return [];
+  const { data } = await sb.from('cloud_accounts')
+    .select('id, provider, label, status, updated_at, last_scanned')
+    .eq('user_id', uid)
+    .order('provider');
+  return (data || []).map(d => ({
+    id: d.id,
+    platform: d.provider,
+    name: d.label,
+    status: d.status,
+    connected_at: d.updated_at,
+    last_scan: d.last_scanned,
+  }));
 }
-export async function saveConnector(platform, name, credentials, status = 'connected') {
-  await getDB();
-  const exists = query(`SELECT id FROM connectors WHERE platform=?`, [platform]);
-  if (exists.length > 0) {
-    run(`UPDATE connectors SET name=?, credentials=?, status=?, connected_at=datetime('now') WHERE platform=?`,
-      [name, JSON.stringify(credentials), status, platform]);
+
+export async function saveConnector(platform, name, credentials, status = 'connected', userId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return;
+  const { data: existing } = await sb.from('cloud_accounts')
+    .select('id')
+    .eq('user_id', uid)
+    .eq('provider', platform)
+    .limit(1)
+    .maybeSingle();
+
+  if (existing) {
+    await sb.from('cloud_accounts').update({
+      label: name, credentials, status,
+      updated_at: new Date().toISOString()
+    }).eq('id', existing.id);
   } else {
-    run(`INSERT INTO connectors (platform, name, credentials, status, connected_at) VALUES (?,?,?,?,datetime('now'))`,
-      [platform, name, JSON.stringify(credentials), status]);
+    await sb.from('cloud_accounts').insert({
+      user_id: uid, provider: platform,
+      label: name, credentials, status,
+    });
   }
 }
-export async function updateConnectorStatus(platform, status) {
-  await getDB();
-  run(`UPDATE connectors SET status=? WHERE platform=?`, [status, platform]);
+
+export async function saveConnectorById(accountId, name, credentials, status = 'connected') {
+  const sb = getDB();
+  await sb.from('cloud_accounts').update({
+    label: name, credentials, status,
+    updated_at: new Date().toISOString()
+  }).eq('id', accountId);
+}
+
+export async function updateConnectorStatus(platform, status, userId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return;
+  await sb.from('cloud_accounts').update({
+    status, updated_at: new Date().toISOString()
+  }).eq('user_id', uid).eq('provider', platform);
+}
+
+export async function getCredentials(platform, userId) {
+  const connector = await getConnector(platform, userId);
+  return connector?.credentials || null;
 }
 
 // ── Infrastructure ────────────────────────────────────
-export async function upsertInfra(platform, type, name, rg, location, size, status, props) {
-  await getDB();
-  const exists = query(`SELECT id FROM infrastructure WHERE platform=? AND resource_type=? AND name=?`, [platform, type, name]);
-  if (exists.length > 0) {
-    run(`UPDATE infrastructure SET status=?,size=?,resource_group=?,location=?,properties=?,last_updated=datetime('now') WHERE platform=? AND resource_type=? AND name=?`,
-      [status||'', size||'', rg||'', location||'', props?JSON.stringify(props):null, platform, type, name]);
+export async function upsertInfra(platform, type, name, rg, location, size, status, props, userId, accountId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return;
+
+  // Find accountId if not provided
+  let accId = accountId;
+  if (!accId) {
+    const { data } = await sb.from('cloud_accounts')
+      .select('id').eq('user_id', uid).eq('provider', platform).limit(1).maybeSingle();
+    accId = data?.id;
+  }
+  if (!accId) return;
+
+  const { data: existing } = await sb.from('infrastructure')
+    .select('id')
+    .eq('user_id', uid)
+    .eq('account_id', accId)
+    .eq('resource_type', type)
+    .eq('name', name)
+    .maybeSingle();
+
+  const payload = {
+    user_id: uid, account_id: accId,
+    provider: platform, resource_type: type, name,
+    resource_group: rg || '', location: location || '',
+    size: size || '', status: status || '',
+    properties: props || {},
+    last_updated: new Date().toISOString(),
+  };
+
+  if (existing) {
+    await sb.from('infrastructure').update(payload).eq('id', existing.id);
   } else {
-    run(`INSERT INTO infrastructure (platform,resource_type,name,resource_group,location,size,status,properties) VALUES (?,?,?,?,?,?,?,?)`,
-      [platform, type, name, rg||'', location||'', size||'', status||'', props?JSON.stringify(props):null]);
+    await sb.from('infrastructure').insert(payload);
   }
 }
-export async function getInfraByPlatform(platform) {
-  await getDB();
-  return query(`SELECT * FROM infrastructure WHERE platform=? ORDER BY resource_type, name`, [platform]);
+
+export async function getInfraByPlatform(platform, userId, accountId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return [];
+
+  let query = sb.from('infrastructure').select('*').eq('user_id', uid).eq('provider', platform);
+  if (accountId) query = query.eq('account_id', accountId);
+  const { data } = await query.order('resource_type').order('name');
+  return (data || []).map(d => ({
+    ...d,
+    properties: typeof d.properties === 'string' ? JSON.parse(d.properties) : d.properties
+  }));
 }
 
-// ── Knowledge ─────────────────────────────────────────
-export async function saveKnowledge(platform, category, title, content, priority = 'normal') {
-  await getDB();
-  run(`INSERT INTO knowledge_base (platform,category,title,content,priority) VALUES (?,?,?,?,?)`,
-    [platform, category, title, content, priority]);
+export async function clearInfraByPlatform(platform, userId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return;
+  await sb.from('infrastructure').delete().eq('user_id', uid).eq('provider', platform);
 }
-export async function getKnowledge(platform) {
-  await getDB();
-  return query(`SELECT * FROM knowledge_base WHERE platform=? OR platform='global' ORDER BY CASE priority WHEN 'critical' THEN 1 WHEN 'high' THEN 2 ELSE 3 END`, [platform]);
+
+// ── Knowledge Base ────────────────────────────────────
+export async function saveKnowledge(platform, category, title, content, priority = 'normal', userId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return;
+  await sb.from('knowledge_base').insert({ user_id: uid, provider: platform, category, title, content, priority });
 }
-export async function deleteKnowledge(id) {
-  await getDB();
-  run(`DELETE FROM knowledge_base WHERE id=?`, [id]);
+
+export async function getKnowledge(platform, userId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return [];
+  const { data } = await sb.from('knowledge_base')
+    .select('*')
+    .eq('user_id', uid)
+    .or(`provider.eq.${platform},provider.eq.global`)
+    .order('created_at');
+  return data || [];
+}
+
+export async function deleteKnowledge(id, userId) {
+  const sb = getDB();
+  await sb.from('knowledge_base').delete().eq('id', id);
 }
 
 // ── Conversations ─────────────────────────────────────
-export async function saveConversation(platform, userMsg, agentResponse) {
-  await getDB();
-  run(`INSERT INTO conversations (platform,user_message,agent_response) VALUES (?,?,?)`, [platform, userMsg, agentResponse]);
-}
-export async function getConversations(platform, limit = 8) {
-  await getDB();
-  return query(`SELECT * FROM conversations WHERE platform=? ORDER BY id DESC LIMIT ?`, [platform, limit]).reverse();
+export async function saveConversation(platform, userMsg, agentResponse, userId, accountId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return;
+  await sb.from('conversations').insert({
+    user_id: uid, account_id: accountId || null,
+    provider: platform, user_msg: userMsg, agent_resp: agentResponse,
+  });
 }
 
-// ── Actions ───────────────────────────────────────────
-export async function saveAction(platform, type, description, status = 'success') {
-  await getDB();
-  run(`INSERT INTO actions_log (platform,action_type,description,status) VALUES (?,?,?,?)`, [platform, type, description, status]);
+export async function getConversations(platform, limit = 8, userId, accountId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return [];
+  let query = sb.from('conversations').select('*').eq('user_id', uid).eq('provider', platform);
+  if (accountId) query = query.eq('account_id', accountId);
+  const { data } = await query.order('created_at', { ascending: false }).limit(limit);
+  return (data || []).map(d => ({
+    id: d.id, platform: d.provider,
+    user_message: d.user_msg, agent_response: d.agent_resp, created_at: d.created_at
+  })).reverse();
 }
-export async function getActions(platform, limit = 30) {
-  await getDB();
-  return query(`SELECT * FROM actions_log WHERE platform=? ORDER BY id DESC LIMIT ?`, [platform, limit]);
+
+// ── Actions Log ───────────────────────────────────────
+export async function saveAction(platform, type, description, status = 'success', userId, accountId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return;
+  await sb.from('actions_log').insert({
+    user_id: uid, account_id: accountId || null,
+    provider: platform, action_type: type, description, status,
+  });
+}
+
+export async function getActions(platform, limit = 30, userId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return [];
+  const { data } = await sb.from('actions_log')
+    .select('*').eq('user_id', uid).eq('provider', platform)
+    .order('created_at', { ascending: false }).limit(limit);
+  return data || [];
 }
 
 // ── Assessments ───────────────────────────────────────
-export async function saveAssessment(platform, summary, findings, score) {
-  await getDB();
-  run(`INSERT INTO assessments (platform,summary,findings,score) VALUES (?,?,?,?)`,
-    [platform, summary, JSON.stringify(findings), score]);
+export async function saveAssessment(platform, summary, findings, score, userId, accountId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return;
+  await sb.from('assessments').insert({
+    user_id: uid, account_id: accountId || null,
+    provider: platform, summary, findings, score,
+  });
 }
-export async function getLatestAssessment(platform) {
-  await getDB();
-  return query(`SELECT * FROM assessments WHERE platform=? ORDER BY id DESC LIMIT 1`, [platform])[0] || null;
+
+export async function getLatestAssessment(platform, userId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return null;
+  const { data } = await sb.from('assessments')
+    .select('*').eq('user_id', uid).eq('provider', platform)
+    .order('created_at', { ascending: false }).limit(1).maybeSingle();
+  return data || null;
 }
 
 // ── Platform Stats ────────────────────────────────────
-export async function getPlatformStats(platform) {
-  await getDB();
+export async function getPlatformStats(platform, userId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return { infrastructure: 0, knowledge: 0, conversations: 0, actions: 0 };
+
+  const [infra, kb, conv, acts] = await Promise.all([
+    sb.from('infrastructure').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('provider', platform),
+    sb.from('knowledge_base').select('id', { count: 'exact', head: true }).eq('user_id', uid).or(`provider.eq.${platform},provider.eq.global`),
+    sb.from('conversations').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('provider', platform),
+    sb.from('actions_log').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('provider', platform),
+  ]);
   return {
-    infrastructure: query(`SELECT COUNT(*) as n FROM infrastructure WHERE platform=?`, [platform])[0]?.n || 0,
-    knowledge:      query(`SELECT COUNT(*) as n FROM knowledge_base WHERE platform=? OR platform='global'`, [platform])[0]?.n || 0,
-    conversations:  query(`SELECT COUNT(*) as n FROM conversations WHERE platform=?`, [platform])[0]?.n || 0,
-    actions:        query(`SELECT COUNT(*) as n FROM actions_log WHERE platform=?`, [platform])[0]?.n || 0,
+    infrastructure: infra.count || 0,
+    knowledge:      kb.count || 0,
+    conversations:  conv.count || 0,
+    actions:        acts.count || 0,
   };
+}
+
+// ── AI Key helper (for API routes) ───────────────────
+export async function getAIApiKey(provider, userId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return null;
+  const { data } = await sb.from('user_ai_keys')
+    .select('api_key').eq('user_id', uid).eq('provider', provider).maybeSingle();
+  return data?.api_key || null;
 }
 
 // ── PATCH MANAGER ─────────────────────────────────────
-
-export async function createRunbook(data) {
-  await getDB();
-  run(`INSERT INTO patch_runbooks (name,description,platform,patch_type,scheduled_date,scheduled_time,maintenance_window_hours,created_by)
-       VALUES (?,?,?,?,?,?,?,?)`,
-    [data.name, data.description||'', data.platform||'azure', data.patch_type||'weekend',
-     data.scheduled_date||'', data.scheduled_time||'', data.maintenance_window_hours||4, data.created_by||'Administrator']);
-  return query(`SELECT last_insert_rowid() as id`)[0]?.id;
+export async function createRunbook(data, userId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return null;
+  const { data: rb, error } = await sb.from('patch_runbooks').insert({
+    user_id: uid,
+    name: data.name, description: data.description || '',
+    provider: data.platform || 'azure', patch_type: data.patch_type || 'weekend',
+    scheduled_date: data.scheduled_date || '', scheduled_time: data.scheduled_time || '',
+    maintenance_window_hours: data.maintenance_window_hours || 4,
+    created_by: data.created_by || 'Administrator',
+  }).select().single();
+  return rb?.id || null;
 }
 
-export async function getRunbooks() {
-  await getDB();
-  const books = query(`SELECT * FROM patch_runbooks ORDER BY id DESC`);
-  return books.map(b => ({
-    ...b,
-    server_count: query(`SELECT COUNT(*) as n FROM patch_servers WHERE runbook_id=?`, [b.id])[0]?.n || 0,
-    team_count:   query(`SELECT COUNT(*) as n FROM patch_team WHERE runbook_id=?`, [b.id])[0]?.n || 0,
+export async function getRunbooks(userId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return [];
+  const { data: books } = await sb.from('patch_runbooks')
+    .select('*').eq('user_id', uid).order('created_at', { ascending: false });
+  if (!books) return [];
+  return Promise.all(books.map(async b => {
+    const [sc, tc] = await Promise.all([
+      sb.from('patch_servers').select('id', { count: 'exact', head: true }).eq('runbook_id', b.id),
+      sb.from('patch_team').select('id', { count: 'exact', head: true }).eq('runbook_id', b.id),
+    ]);
+    return { ...b, server_count: sc.count || 0, team_count: tc.count || 0 };
   }));
 }
 
-export async function getRunbook(id) {
-  await getDB();
-  const rb = query(`SELECT * FROM patch_runbooks WHERE id=?`, [id])[0];
+export async function getRunbook(id, userId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  const { data: rb } = await sb.from('patch_runbooks').select('*').eq('id', id).maybeSingle();
   if (!rb) return null;
-  rb.servers = query(`SELECT * FROM patch_servers WHERE runbook_id=? ORDER BY sequence_no`, [id]);
-  rb.team    = query(`SELECT * FROM patch_team WHERE runbook_id=?`, [id]);
-  rb.servers = rb.servers.map(srv => ({
-    ...srv,
-    pre_checks:  query(`SELECT * FROM patch_checklists WHERE server_id=? AND phase='pre'  ORDER BY id`, [srv.id]),
-    post_checks: query(`SELECT * FROM patch_checklists WHERE server_id=? AND phase='post' ORDER BY id`, [srv.id]),
+  const [servers, team] = await Promise.all([
+    sb.from('patch_servers').select('*').eq('runbook_id', id).order('sequence_no'),
+    sb.from('patch_team').select('*').eq('runbook_id', id),
+  ]);
+  const serversWithChecks = await Promise.all((servers.data || []).map(async srv => {
+    const [pre, post] = await Promise.all([
+      sb.from('patch_checklists').select('*').eq('server_id', srv.id).eq('phase', 'pre').order('id'),
+      sb.from('patch_checklists').select('*').eq('server_id', srv.id).eq('phase', 'post').order('id'),
+    ]);
+    return { ...srv, pre_checks: pre.data || [], post_checks: post.data || [] };
   }));
-  return rb;
+  return { ...rb, servers: serversWithChecks, team: team.data || [] };
 }
 
 export async function updateRunbook(id, data) {
-  await getDB();
-  run(`UPDATE patch_runbooks SET name=?,description=?,scheduled_date=?,scheduled_time=?,
-       maintenance_window_hours=?,patch_type=?,status=?,updated_at=datetime('now') WHERE id=?`,
-    [data.name, data.description||'', data.scheduled_date||'', data.scheduled_time||'',
-     data.maintenance_window_hours||4, data.patch_type||'weekend', data.status||'draft', id]);
+  const sb = getDB();
+  await sb.from('patch_runbooks').update({
+    name: data.name, description: data.description || '',
+    scheduled_date: data.scheduled_date || '', scheduled_time: data.scheduled_time || '',
+    maintenance_window_hours: data.maintenance_window_hours || 4,
+    patch_type: data.patch_type || 'weekend', status: data.status || 'draft',
+    updated_at: new Date().toISOString(),
+  }).eq('id', id);
 }
 
 export async function deleteRunbook(id) {
-  await getDB();
-  run(`DELETE FROM patch_checklists WHERE server_id IN (SELECT id FROM patch_servers WHERE runbook_id=?)`, [id]);
-  run(`DELETE FROM patch_servers WHERE runbook_id=?`, [id]);
-  run(`DELETE FROM patch_team WHERE runbook_id=?`, [id]);
-  run(`DELETE FROM patch_runbooks WHERE id=?`, [id]);
+  const sb = getDB();
+  const { data: servers } = await sb.from('patch_servers').select('id').eq('runbook_id', id);
+  if (servers?.length) {
+    const serverIds = servers.map(s => s.id);
+    await sb.from('patch_checklists').delete().in('server_id', serverIds);
+  }
+  await sb.from('patch_servers').delete().eq('runbook_id', id);
+  await sb.from('patch_team').delete().eq('runbook_id', id);
+  await sb.from('patch_runbooks').delete().eq('id', id);
 }
 
+const DEFAULT_PRE = [
+  'Verify backup completed successfully',
+  'Confirm maintenance window approved',
+  'Notify application team',
+  'Check disk space (>20% free)',
+  'Stop dependent services/applications',
+  'Take VM snapshot (if applicable)',
+  'Verify monitoring alerts suppressed',
+];
+const DEFAULT_POST = [
+  'Verify server is reachable (ping/RDP)',
+  'Check all services started successfully',
+  'Verify application is responding',
+  'Review event logs for errors',
+  'Confirm patch applied (check update history)',
+  'Re-enable monitoring alerts',
+  'Update CMDB / ticket with completion',
+];
+
 export async function addServerToRunbook(runbookId, data) {
-  await getDB();
-  const maxSeq = query(`SELECT MAX(sequence_no) as m FROM patch_servers WHERE runbook_id=?`, [runbookId])[0]?.m || 0;
-  run(`INSERT INTO patch_servers (runbook_id,sequence_no,server_name,platform,resource_group,server_type,assigned_to,estimated_mins,patch_notes)
-       VALUES (?,?,?,?,?,?,?,?,?)`,
-    [runbookId, (maxSeq||0)+1, data.server_name, data.platform||'azure', data.resource_group||'',
-     data.server_type||'VM', data.assigned_to||'', data.estimated_mins||30, data.patch_notes||'']);
-  const serverId = query(`SELECT last_insert_rowid() as id`)[0]?.id;
-  // Auto-seed checklists from templates
-  const pre  = query(`SELECT * FROM patch_checklist_templates WHERE phase='pre'`);
-  const post = query(`SELECT * FROM patch_checklist_templates WHERE phase='post'`);
-  pre.forEach(t  => run(`INSERT INTO patch_checklists (server_id,phase,item) VALUES (?,?,?)`, [serverId, 'pre',  t.item]));
-  post.forEach(t => run(`INSERT INTO patch_checklists (server_id,phase,item) VALUES (?,?,?)`, [serverId, 'post', t.item]));
-  return serverId;
+  const sb = getDB();
+  const { data: existing } = await sb.from('patch_servers')
+    .select('sequence_no').eq('runbook_id', runbookId).order('sequence_no', { ascending: false }).limit(1).maybeSingle();
+  const nextSeq = (existing?.sequence_no || 0) + 1;
+
+  const { data: srv } = await sb.from('patch_servers').insert({
+    runbook_id: runbookId, sequence_no: nextSeq,
+    server_name: data.server_name, provider: data.platform || 'azure',
+    resource_group: data.resource_group || '', server_type: data.server_type || 'VM',
+    assigned_to: data.assigned_to || '', estimated_mins: data.estimated_mins || 30,
+    patch_notes: data.patch_notes || '',
+  }).select().single();
+
+  if (srv?.id) {
+    const preItems  = DEFAULT_PRE.map(item  => ({ server_id: srv.id, phase: 'pre',  item }));
+    const postItems = DEFAULT_POST.map(item => ({ server_id: srv.id, phase: 'post', item }));
+    await sb.from('patch_checklists').insert([...preItems, ...postItems]);
+  }
+  return srv?.id || null;
 }
 
 export async function updateServerSequence(serverId, newSeq) {
-  await getDB();
-  run(`UPDATE patch_servers SET sequence_no=? WHERE id=?`, [newSeq, serverId]);
+  const sb = getDB();
+  await sb.from('patch_servers').update({ sequence_no: newSeq }).eq('id', serverId);
 }
 
 export async function updateServerStatus(serverId, status) {
-  await getDB();
-  if (status === 'in_progress') {
-    run(`UPDATE patch_servers SET status=?, started_at=datetime('now') WHERE id=?`, [status, serverId]);
-  } else if (['completed','failed'].includes(status)) {
-    run(`UPDATE patch_servers SET status=?, completed_at=datetime('now') WHERE id=?`, [status, serverId]);
-  } else {
-    run(`UPDATE patch_servers SET status=? WHERE id=?`, [status, serverId]);
-  }
+  const sb = getDB();
+  const update = { status };
+  if (status === 'in_progress') update.started_at = new Date().toISOString();
+  if (['completed', 'failed'].includes(status)) update.completed_at = new Date().toISOString();
+  await sb.from('patch_servers').update(update).eq('id', serverId);
 }
 
 export async function removeServer(serverId) {
-  await getDB();
-  run(`DELETE FROM patch_checklists WHERE server_id=?`, [serverId]);
-  run(`DELETE FROM patch_servers WHERE id=?`, [serverId]);
+  const sb = getDB();
+  await sb.from('patch_checklists').delete().eq('server_id', serverId);
+  await sb.from('patch_servers').delete().eq('id', serverId);
 }
 
 export async function toggleChecklistItem(checklistId, checked, checkedBy) {
-  await getDB();
-  if (checked) {
-    run(`UPDATE patch_checklists SET checked=1, checked_by=?, checked_at=datetime('now') WHERE id=?`, [checkedBy||'Admin', checklistId]);
-  } else {
-    run(`UPDATE patch_checklists SET checked=0, checked_by=NULL, checked_at=NULL WHERE id=?`, [checklistId]);
-  }
+  const sb = getDB();
+  const update = checked
+    ? { checked: true, checked_by: checkedBy || 'Admin', checked_at: new Date().toISOString() }
+    : { checked: false, checked_by: null, checked_at: null };
+  await sb.from('patch_checklists').update(update).eq('id', checklistId);
 }
 
 export async function addTeamMember(runbookId, data) {
-  await getDB();
-  run(`INSERT INTO patch_team (runbook_id,name,role,email,phone) VALUES (?,?,?,?,?)`,
-    [runbookId, data.name, data.role||'', data.email||'', data.phone||'']);
+  const sb = getDB();
+  await sb.from('patch_team').insert({
+    runbook_id: runbookId, name: data.name,
+    role: data.role || '', email: data.email || '', phone: data.phone || '',
+  });
 }
 
 export async function removeTeamMember(memberId) {
-  await getDB();
-  run(`DELETE FROM patch_team WHERE id=?`, [memberId]);
+  const sb = getDB();
+  await sb.from('patch_team').delete().eq('id', memberId);
 }
 
-export async function getPatchStats() {
-  await getDB();
+export async function getPatchStats(userId) {
+  const sb = getDB();
+  const uid = userId || await getUserId();
+  if (!uid) return { total: 0, scheduled: 0, in_progress: 0, completed: 0, servers_total: 0 };
+  const [total, scheduled, inprog, completed, servers] = await Promise.all([
+    sb.from('patch_runbooks').select('id', { count: 'exact', head: true }).eq('user_id', uid),
+    sb.from('patch_runbooks').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('status', 'scheduled'),
+    sb.from('patch_runbooks').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('status', 'in_progress'),
+    sb.from('patch_runbooks').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('status', 'completed'),
+    sb.from('patch_servers').select('id', { count: 'exact', head: true }),
+  ]);
   return {
-    total:         query(`SELECT COUNT(*) as n FROM patch_runbooks`)[0]?.n || 0,
-    scheduled:     query(`SELECT COUNT(*) as n FROM patch_runbooks WHERE status='scheduled'`)[0]?.n || 0,
-    in_progress:   query(`SELECT COUNT(*) as n FROM patch_runbooks WHERE status='in_progress'`)[0]?.n || 0,
-    completed:     query(`SELECT COUNT(*) as n FROM patch_runbooks WHERE status='completed'`)[0]?.n || 0,
-    servers_total: query(`SELECT COUNT(*) as n FROM patch_servers`)[0]?.n || 0,
+    total: total.count || 0, scheduled: scheduled.count || 0,
+    in_progress: inprog.count || 0, completed: completed.count || 0,
+    servers_total: servers.count || 0,
   };
 }
 
-// Backfill checklists for servers that were added before templates were seeded
 export async function backfillChecklists() {
-  await getDB();
-  // Find servers with no checklist items at all
-  const servers = query(`
-    SELECT ps.id FROM patch_servers ps
-    WHERE NOT EXISTS (
-      SELECT 1 FROM patch_checklists pc WHERE pc.server_id = ps.id
-    )
-  `);
-  const pre  = query(`SELECT * FROM patch_checklist_templates WHERE phase='pre'`);
-  const post = query(`SELECT * FROM patch_checklist_templates WHERE phase='post'`);
-  let count = 0;
-  servers.forEach(srv => {
-    pre.forEach(t  => run(`INSERT INTO patch_checklists (server_id,phase,item) VALUES (?,?,?)`, [srv.id, 'pre',  t.item]));
-    post.forEach(t => run(`INSERT INTO patch_checklists (server_id,phase,item) VALUES (?,?,?)`, [srv.id, 'post', t.item]));
-    count++;
-  });
-  console.log(`✅ Backfilled checklists for ${count} server(s)`);
-  return count;
+  // No-op on Supabase — checklists auto-created on server add
+  return 0;
 }
