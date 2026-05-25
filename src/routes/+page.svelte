@@ -4,6 +4,8 @@
   import CommandPalette from '$lib/CommandPalette.svelte';
   import ToolResultCard from '$lib/ToolResultCard.svelte';
   import ConnectionsManager from '$lib/ConnectionsManager.svelte';
+  import ResourceDrawer from '$lib/ResourceDrawer.svelte';
+  import ResourceList from '$lib/ResourceList.svelte';
 
   const PLATFORMS = [
     { id:'azure', name:'Microsoft Azure', shortName:'Azure', color:'0078D4', status:'disconnected', tier:'cloud', description:'VMs · AKS · Storage · SQL · Cosmos DB · Security · IoT & more', services:['Virtual Machines','AKS Clusters','Blob Storage','SQL Database','Key Vault','Defender'], fields:[{key:'tenantId',label:'Tenant ID',placeholder:'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'},{key:'clientId',label:'Client ID (App)',placeholder:'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'},{key:'clientSecret',label:'Client Secret',placeholder:'Your app secret',type:'password'},{key:'subscriptionId',label:'Subscription ID',placeholder:'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'},{key:'name',label:'Display Name',placeholder:'e.g. BAT Production'}], quickActions:['List all VMs with status','Check backup of ERPAPP','CPU usage of ERPAPP','Cost breakdown this month','List storage accounts','List AKS clusters','Defender alerts','Security score','List Key Vaults','Entra ID users','SQL databases','IoT Hubs','Infrastructure report'], chatApi:'/api/chat', icon:`<svg viewBox="0 0 96 96" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="az1" x1="-.61" y1="47.43" x2="47.48" y2="47.43" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#114a8b"/><stop offset="1" stop-color="#0669bc"/></linearGradient><linearGradient id="az2" x1="31.88" y1="50.64" x2="66.12" y2="50.64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0078d4"/><stop offset="1" stop-color="#28afea"/></linearGradient></defs><path d="M33.34 6.54H56.6L34.2 89.46a3.71 3.71 0 01-3.52 2.54H8.8a3.72 3.72 0 01-3.52-4.9L27.82 9.08a3.72 3.72 0 013.52-2.54z" fill="url(#az1)"/><path d="M71.19 60.27H33.5a1.71 1.71 0 00-1.16 2.96l24.28 22.65a3.73 3.73 0 002.55 1.12h21.37z" fill="#0078d4"/><path d="M33.34 6.54a3.69 3.69 0 00-3.53 2.59L5.31 86.89a3.71 3.71 0 003.5 4.11H30.9a3.97 3.97 0 003.04-2.61l5.1-15.01 18.23 17.01a3.8 3.8 0 002.39.86h20.87l-9.16-26.28-26.82.01 16.43-48.44z" fill="url(#az2)"/></svg>` },
@@ -22,6 +24,54 @@
   let selectedPortal=$state(null);
   let darkMode=$state(true);
   let cmdkOpen=$state(false);
+
+  // ── Resource Drawer (single resource detail) ──────────
+  let selectedResource=$state(null);
+  function openDrawer(resource) { selectedResource = resource; }
+  function closeDrawer()        { selectedResource = null; }
+  function handleDrawerAgent(query) {
+    closeDrawer();
+    activeView = 'agent';
+    chatInput  = query;
+    setTimeout(() => sendChat(), 100);
+  }
+
+  // ── Resource List (stat card → full list + export) ───
+  let selectedList=$state(null); // { resources:[], title:'', platform:'' }
+  function openList(resources, title) {
+    if (!resources?.length) return;
+    selectedList = { resources, title, platform: activePlatform?.id || '' };
+  }
+  function closeList() { selectedList = null; }
+  function handleListRowClick(r) { closeList(); openDrawer(r); }
+
+  // ── Map stat card label → infra resource_type ─────────
+  function getResourcesForCard(pid, label) {
+    const map = {
+      azure: {
+        'Virtual Machines': infra.filter(i=>i.resource_type==='VM'),
+        'Resource Groups':  infra.filter(i=>i.resource_type==='ResourceGroup'),
+        'Backup Vaults':    infra.filter(i=>i.resource_type==='BackupVault'),
+        'Storage Accounts': infra.filter(i=>i.resource_type==='Storage'),
+      },
+      aws: {
+        'EC2 Instances': infra.filter(i=>i.resource_type==='EC2'),
+        'S3 Buckets':    infra.filter(i=>i.resource_type==='S3Bucket'),
+        'RDS Databases': infra.filter(i=>i.resource_type==='RDS'),
+        'Lambda Fns':    infra.filter(i=>i.resource_type==='Lambda'),
+        'EKS Clusters':  infra.filter(i=>i.resource_type==='EKS'),
+      },
+      gcp: {
+        'Compute Engine': infra.filter(i=>i.resource_type==='ComputeEngine'),
+        'GKE Clusters':   infra.filter(i=>i.resource_type==='GKE'),
+        'Cloud Storage':  infra.filter(i=>i.resource_type==='CloudStorage'),
+        'Cloud SQL':      infra.filter(i=>i.resource_type==='CloudSQL'),
+        'Cloud Run':      infra.filter(i=>i.resource_type==='CloudRun'),
+      }
+    };
+    return map[pid]?.[label] || [];
+  }
+
   let connecting=$state(false);
   let connectError=$state('');
   let showConnectForm=$state(false);
@@ -227,9 +277,27 @@
   let hasResources=$derived(activePlatform?.id==='azure'?vms.length>0:activePlatform?.id==='aws'?(ec2.length>0||s3.length>0||rdsList.length>0):activePlatform?.id==='gcp'?(gce.length>0||gke.length>0||gcsBkts.length>0):false);
 
   function getStatCards(pid){
-    if(pid==='azure')return[{num:vms.length,label:'Virtual Machines',sub:`${vms.filter(v=>v.status?.toLowerCase()==='running').length} running`,color:'blue'},{num:rgs.length,label:'Resource Groups',sub:'',color:'purple'},{num:vaults.length,label:'Backup Vaults',sub:'',color:'green'},{num:storage.length,label:'Storage Accounts',sub:'',color:'orange'},{num:memStats?.conversations||0,label:'Conversations',sub:'',color:'teal'}];
-    if(pid==='aws')return[{num:ec2.length,label:'EC2 Instances',sub:`${ec2.filter(i=>i.status==='running').length} running`,color:'blue'},{num:s3.length,label:'S3 Buckets',sub:'',color:'orange'},{num:rdsList.length,label:'RDS Databases',sub:'',color:'purple'},{num:lambdas.length,label:'Lambda Fns',sub:'',color:'yellow'},{num:eksList.length,label:'EKS Clusters',sub:'',color:'teal'}];
-    if(pid==='gcp')return[{num:gce.length,label:'Compute Engine',sub:`${gce.filter(i=>i.status==='RUNNING').length} running`,color:'blue'},{num:gke.length,label:'GKE Clusters',sub:'',color:'teal'},{num:gcsBkts.length,label:'Cloud Storage',sub:'',color:'orange'},{num:cloudSql.length,label:'Cloud SQL',sub:'',color:'purple'},{num:cloudRun.length,label:'Cloud Run',sub:'',color:'green'}];
+    if(pid==='azure')return[
+      {num:vms.length,    label:'Virtual Machines', sub:`${vms.filter(v=>v.status?.toLowerCase()==='running').length} running`, color:'blue',   resources:vms},
+      {num:rgs.length,    label:'Resource Groups',  sub:'',                                                                      color:'purple', resources:rgs},
+      {num:vaults.length, label:'Backup Vaults',    sub:'',                                                                      color:'green',  resources:vaults},
+      {num:storage.length,label:'Storage Accounts', sub:'',                                                                      color:'orange', resources:storage},
+      {num:memStats?.conversations||0,label:'Conversations',sub:'',color:'teal',resources:[]},
+    ];
+    if(pid==='aws')return[
+      {num:ec2.length,    label:'EC2 Instances',  sub:`${ec2.filter(i=>i.status==='running').length} running`, color:'blue',   resources:ec2},
+      {num:s3.length,     label:'S3 Buckets',     sub:'',                                                      color:'orange', resources:s3},
+      {num:rdsList.length,label:'RDS Databases',  sub:'',                                                      color:'purple', resources:rdsList},
+      {num:lambdas.length,label:'Lambda Fns',     sub:'',                                                      color:'yellow', resources:lambdas},
+      {num:eksList.length,label:'EKS Clusters',   sub:'',                                                      color:'teal',   resources:eksList},
+    ];
+    if(pid==='gcp')return[
+      {num:gce.length,    label:'Compute Engine', sub:`${gce.filter(i=>i.status==='RUNNING').length} running`, color:'blue',   resources:gce},
+      {num:gke.length,    label:'GKE Clusters',   sub:'',                                                      color:'teal',   resources:gke},
+      {num:gcsBkts.length,label:'Cloud Storage',  sub:'',                                                      color:'orange', resources:gcsBkts},
+      {num:cloudSql.length,label:'Cloud SQL',     sub:'',                                                      color:'purple', resources:cloudSql},
+      {num:cloudRun.length,label:'Cloud Run',     sub:'',                                                      color:'green',  resources:cloudRun},
+    ];
     return[];
   }
   function primaryResourceLabel(pid){return pid==='azure'?'Virtual Machines':pid==='aws'?'EC2 Instances':pid==='gcp'?'Compute Engine':'Resources';}
@@ -242,6 +310,18 @@
 <div class="app" data-theme={darkMode?'dark':'light'}>
 
 <CommandPalette bind:open={cmdkOpen} items={cmdkItems} />
+
+<!-- Resource Drawer — single resource detail panel -->
+<ResourceDrawer resource={selectedResource} platform={activePlatform?.id||''} onClose={closeDrawer} onAskAgent={handleDrawerAgent} />
+
+<!-- Resource List — full list from stat card click with Excel export -->
+<ResourceList
+  resources={selectedList?.resources||[]}
+  title={selectedList?.title||''}
+  platform={selectedList?.platform||''}
+  onClose={closeList}
+  onClickRow={handleListRowClick}
+/>
 
 <header class="global-nav">
   <div class="nav-brand">
@@ -276,26 +356,20 @@
 
 <div class="shell">
   <aside class="left-sidebar">
-    <button class="ls-item" class:ls-active={!activePlatform&&!showPatchMaster&&activeView==='overview'}
-      onclick={()=>{activePlatform=null;showPatchMaster=false;selectedPortal=null;activeView='overview';}}>
+    <button class="ls-item" class:ls-active={!activePlatform&&!showPatchMaster&&activeView==='overview'} onclick={()=>{activePlatform=null;showPatchMaster=false;selectedPortal=null;activeView='overview';}}>
       <span class="ls-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20" style="color:var(--accent-t)"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span>
       <span class="ls-label">Overview</span>
     </button>
-
-    <button class="ls-item ls-connections" class:ls-active={!activePlatform&&!showPatchMaster&&activeView==='connections'}
-      onclick={()=>{activePlatform=null;showPatchMaster=false;selectedPortal=null;activeView='connections';}}>
+    <button class="ls-item ls-connections" class:ls-active={!activePlatform&&!showPatchMaster&&activeView==='connections'} onclick={()=>{activePlatform=null;showPatchMaster=false;selectedPortal=null;activeView='connections';}}>
       <span class="ls-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20"><path d="M5 12h14"/><circle cx="5" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="2" fill="currentColor" stroke="none"/></svg></span>
       <span class="ls-label">Connections</span>
       <span class="ls-conn-count">{connectedCount}/3</span>
     </button>
-
-    <button class="ls-item" class:ls-active={!activePlatform&&!showPatchMaster&&activeView==='alerts'}
-      onclick={()=>{activePlatform=null;showPatchMaster=false;selectedPortal=null;activeView='alerts';}}>
+    <button class="ls-item" class:ls-active={!activePlatform&&!showPatchMaster&&activeView==='alerts'} onclick={()=>{activePlatform=null;showPatchMaster=false;selectedPortal=null;activeView='alerts';}}>
       <span class="ls-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20" style="color:{criticalAlerts>0?'#f85149':'var(--text4)'}"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg></span>
       <span class="ls-label">Alerts</span>
       {#if criticalAlerts>0}<span class="ls-badge-crit">{criticalAlerts}</span>{/if}
     </button>
-
     <div class="ls-divider"></div>
     <div class="ls-section-label">☁️ Cloud</div>
     {#each platforms.filter(p=>p.tier==='cloud') as p}
@@ -308,7 +382,6 @@
         {:else}<span class="ls-status-dot disconnected"></span>{/if}
       </button>
     {/each}
-
     <div class="ls-section-label" style="margin-top:10px">🔌 Other</div>
     {#each platforms.filter(p=>p.tier!=='cloud') as p}
       <button class="ls-item ls-coming" disabled>
@@ -317,15 +390,12 @@
         <span class="ls-soon">Soon</span>
       </button>
     {/each}
-
     <div class="ls-section-label" style="margin-top:10px">🔧 Tools</div>
-    <button class="ls-item ls-tool" class:ls-active={showPatchMaster}
-      onclick={()=>{showPatchMaster=true;activePlatform=null;selectedPortal=null;}}>
+    <button class="ls-item ls-tool" class:ls-active={showPatchMaster} onclick={()=>{showPatchMaster=true;activePlatform=null;selectedPortal=null;}}>
       <span class="ls-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="#3fb950" opacity="0.2" stroke="#3fb950" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" stroke="#3fb950" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       <span class="ls-label">PatchMaster</span>
       <span class="ls-live-dot"></span>
     </button>
-
     <div class="ls-footer">
       <div class="ls-footer-item"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>Credentials stored locally</div>
       <div class="ls-footer-item"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Live API queries</div>
@@ -333,10 +403,8 @@
   </aside>
 
   <main class="main-area">
-
     {#if showPatchMaster}
       <PatchMaster embedded={true} />
-
     {:else if activePlatform}
       <div class="inner-topbar">
         <div class="it-left">
@@ -381,19 +449,92 @@
               </div>
             </div>
           {:else}
-            <div class="stats-grid">{#each getStatCards(activePlatform.id) as card}<div class="stat-card {card.color}"><div class="stat-num">{card.num}</div><div class="stat-label">{card.label}</div>{#if card.sub}<div class="stat-sub">{card.sub}</div>{/if}</div>{/each}</div>
+            <!-- ── Stat Cards — CLICKABLE ──────────────────── -->
+            <div class="stats-grid">
+              {#each getStatCards(activePlatform.id) as card}
+                <div class="stat-card {card.color}"
+                  class:stat-clickable={card.resources?.length > 0}
+                  onclick={()=>card.resources?.length && openList(card.resources, card.label)}
+                  role={card.resources?.length ? 'button' : undefined}
+                  tabindex={card.resources?.length ? 0 : undefined}>
+                  <div class="stat-num">{card.num}</div>
+                  <div class="stat-label">{card.label}</div>
+                  {#if card.sub}<div class="stat-sub">{card.sub}</div>{/if}
+                  {#if card.resources?.length > 0}
+                    <div class="stat-hint">Click to view list</div>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+
             <div class="two-col">
               <div class="panel">
-                <div class="panel-hdr"><span>{primaryResourceLabel(activePlatform.id)}</span><span class="panel-count">{primaryResources.length}</span></div>
-                {#if primaryResources.length===0}<div class="empty-state"><div class="empty-icon">🔍</div><p>No resources yet</p></div>
-                {:else}<div class="vm-list">{#each primaryResources as r}<div class="vm-row"><div class="vm-dot" class:running={isRunning(r,activePlatform.id)} class:stopped={!isRunning(r,activePlatform.id)}></div><div class="vm-info"><div class="vm-name">{r.name}</div><div class="vm-meta">{r.size||'—'} · {r.location||'—'}</div></div><span class="vm-badge" class:badge-run={isRunning(r,activePlatform.id)} class:badge-stop={!isRunning(r,activePlatform.id)}>{r.status}</span></div>{/each}</div>{/if}
+                <div class="panel-hdr">
+                  <span>{primaryResourceLabel(activePlatform.id)}</span>
+                  <span class="panel-count">{primaryResources.length}</span>
+                  <span class="panel-hint">Click row for details</span>
+                </div>
+                {#if primaryResources.length===0}
+                  <div class="empty-state"><div class="empty-icon">🔍</div><p>No resources yet</p></div>
+                {:else}
+                  <div class="vm-list">
+                    {#each primaryResources as r}
+                      <div class="vm-row clickable" onclick={()=>openDrawer(r)} role="button" tabindex="0">
+                        <div class="vm-dot" class:running={isRunning(r,activePlatform.id)} class:stopped={!isRunning(r,activePlatform.id)}></div>
+                        <div class="vm-info">
+                          <div class="vm-name">{r.name}</div>
+                          <div class="vm-meta">{r.size||'—'} · {r.location||r.az||'—'}</div>
+                        </div>
+                        <span class="vm-badge" class:badge-run={isRunning(r,activePlatform.id)} class:badge-stop={!isRunning(r,activePlatform.id)}>{r.status}</span>
+                        <span class="row-arrow">›</span>
+                      </div>
+                    {/each}
+                  </div>
+                {/if}
               </div>
+
               <div class="panel">
-                <div class="panel-hdr"><span>Agent Knowledge</span><span class="panel-count">{knowledge.length}</span></div>
-                {#if knowledge.length===0}<div class="empty-state"><div class="empty-icon">📚</div><p>Go to Training to teach the agent</p></div>
-                {:else}{#each knowledge.slice(0,6) as k}<div class="know-row"><span class="priority-pill" style="background:{priorityColor(k.priority)}20;color:{priorityColor(k.priority)}">{k.priority}</span><div class="know-info"><div class="know-title">{k.title}</div><div class="know-body">{k.content.substring(0,60)}{k.content.length>60?'...':''}</div></div></div>{/each}{/if}
+                <div class="panel-hdr"><span>All Resources</span><span class="panel-count">{infra.length}</span><span class="panel-hint">Click to explore</span></div>
+                {#if infra.length === 0}
+                  <div class="empty-state"><div class="empty-icon">📦</div><p>Run Assessment to discover resources</p></div>
+                {:else}
+                  {#each [...new Set(infra.map(i=>i.resource_type))] as rtype}
+                    {@const items = infra.filter(i=>i.resource_type===rtype)}
+                    <div class="res-group">
+                      <div class="res-group-label"
+                        onclick={()=>openList(items,rtype)}
+                        style="cursor:pointer"
+                        role="button"
+                        tabindex="0">
+                        {rtype} <span class="res-group-count">{items.length}</span>
+                        <span style="margin-left:auto;font-size:9px;color:var(--accent-t)">View all →</span>
+                      </div>
+                      {#each items.slice(0,3) as r}
+                        <div class="vm-row clickable" onclick={()=>openDrawer(r)} role="button" tabindex="0">
+                          <div class="vm-dot" class:running={['running','active','available','RUNNING','RUNNABLE'].includes(r.status)} class:stopped={!['running','active','available','RUNNING','RUNNABLE'].includes(r.status)}></div>
+                          <div class="vm-info"><div class="vm-name">{r.name}</div><div class="vm-meta">{r.size||r.resource_type||'—'}</div></div>
+                          <span class="row-arrow">›</span>
+                        </div>
+                      {/each}
+                      {#if items.length > 3}
+                        <div class="res-more" onclick={()=>openList(items,rtype)} style="cursor:pointer;color:var(--accent-t)">+{items.length-3} more · click to view all</div>
+                      {/if}
+                    </div>
+                  {/each}
+                {/if}
               </div>
             </div>
+
+            {#if knowledge.length > 0}
+              <div class="panel" style="margin-top:12px">
+                <div class="panel-hdr"><span>Agent Knowledge</span><span class="panel-count">{knowledge.length}</span></div>
+                <div class="know-grid">
+                  {#each knowledge.slice(0,6) as k}
+                    <div class="know-row"><span class="priority-pill" style="background:{priorityColor(k.priority)}20;color:{priorityColor(k.priority)}">{k.priority}</span><div class="know-info"><div class="know-title">{k.title}</div><div class="know-body">{k.content.substring(0,60)}{k.content.length>60?'...':''}</div></div></div>
+                  {/each}
+                </div>
+              </div>
+            {/if}
           {/if}
 
         {:else if activeView==='agent'}
@@ -546,7 +687,7 @@
     <div class="modal" onclick={(e)=>e.stopPropagation()}>
       <div class="modal-header">
         <div class="modal-platform-icon">{@html p?.icon}</div>
-        <div class="modal-platform-info"><div class="modal-title">Connect {p?.name}</div><div class="modal-sub">Credentials stored locally — never sent to third parties</div></div>
+        <div class="modal-platform-info"><div class="modal-title">Connect {p?.name}</div><div class="modal-sub">Credentials stored locally</div></div>
         <button class="modal-close" onclick={()=>showConnectForm=false}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="modal-body">
@@ -573,7 +714,7 @@
 </div>
 
 <style>
-  :global([data-theme='dark']){--bg:#060b14;--bg2:#0a1020;--bg3:#0d1829;--bg4:#111827;--border:#1e293b;--border2:#334155;--text:#f1f5f9;--text2:#cbd5e1;--text3:#94a3b8;--text4:#64748b;--text5:#475569;--accent:#3b82f6;--accent-bg:#1d4ed820;--accent-t:#60a5fa;--connected-bg:#0a1f14;--connected-border:#166534;--modal-bg:#0d1829;--shadow:rgba(0,0,0,0.6);}
+  :global([data-theme='dark']){--bg:#060b14;--bg2:#0a1020;--bg3:#0d1829;--bg4:#111827;--border:#1e293b;--border2:#334155;--text:#f1f5f9;--text2:#cbd5e1;--text3:#94a3b8;--text4:#64748b;--text5:#475569;--accent:#3b82f6;--accent-bg:#1d4ed820;--accent-t:#60a5fa;--connected-bg:#0a1f14;--connected-border:#166634;--modal-bg:#0d1829;--shadow:rgba(0,0,0,0.6);}
   :global([data-theme='light']){--bg:#f0f4f8;--bg2:#ffffff;--bg3:#f8fafc;--bg4:#e2e8f0;--border:#cbd5e1;--border2:#94a3b8;--text:#0f172a;--text2:#1e293b;--text3:#334155;--text4:#475569;--text5:#64748b;--accent:#2563eb;--accent-bg:#dbeafe;--accent-t:#1d4ed8;--connected-bg:#f0fdf4;--connected-border:#16a34a;--modal-bg:#ffffff;--shadow:rgba(0,0,0,0.15);}
   :global(*){box-sizing:border-box;margin:0;padding:0;}
   :global(body){font-family:'Inter',sans-serif;background:var(--bg);color:var(--text2);min-height:100vh;line-height:1.5;transition:background 0.25s,color 0.25s;}
@@ -699,28 +840,48 @@
   .pw-cta.primary:disabled{opacity:0.5;cursor:not-allowed;}
   .pw-cta.secondary{background:var(--bg4);color:var(--text3);border:1px solid var(--border);}
   .pw-cta.secondary:hover{background:var(--bg3);color:var(--text);}
+
+  /* ── Stat cards — clickable ─────────────────────────── */
   .stats-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:18px;}
-  .stat-card{background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:14px;display:flex;flex-direction:column;gap:4px;position:relative;overflow:hidden;}
+  .stat-card{background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:14px;display:flex;flex-direction:column;gap:4px;position:relative;overflow:hidden;transition:border-color 0.15s,transform 0.15s;}
   .stat-card::after{content:'';position:absolute;top:0;left:0;right:0;height:2px;}
   .stat-card.blue::after{background:#3b82f6;}.stat-card.purple::after{background:#7c3aed;}.stat-card.green::after{background:#16a34a;}.stat-card.orange::after{background:#ea580c;}.stat-card.teal::after{background:#0891b2;}.stat-card.yellow::after{background:#d97706;}
+  .stat-card.stat-clickable{cursor:pointer;}
+  .stat-card.stat-clickable:hover{border-color:var(--accent);transform:translateY(-1px);}
+  .stat-card.stat-clickable:focus{outline:none;border-color:var(--accent);}
   .stat-num{font-size:26px;font-weight:800;color:var(--text);line-height:1;font-family:'JetBrains Mono',monospace;}
   .stat-label{font-size:10px;color:var(--text4);font-weight:600;text-transform:uppercase;letter-spacing:.04em;}
   .stat-sub{font-size:10px;color:var(--text5);}
+  .stat-hint{font-size:9px;color:var(--accent-t);margin-top:3px;opacity:0;transition:opacity 0.15s;}
+  .stat-card.stat-clickable:hover .stat-hint{opacity:1;}
+
   .two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
   .panel{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:16px;}
   .panel-hdr{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:12px;font-weight:700;color:var(--text);}
   .panel-count{background:var(--bg4);color:var(--text4);font-size:10px;padding:2px 7px;border-radius:999px;}
   .panel-count.crit{background:#f8514922;color:#f85149;}
+  .panel-hint{margin-left:auto;font-size:9.5px;color:var(--text5);font-weight:400;font-style:italic;}
   .panel-more{margin-left:auto;background:none;border:none;color:var(--accent-t);font-size:11px;cursor:pointer;font-family:inherit;}
   .panel-more:hover{text-decoration:underline;}
   .vm-list{display:flex;flex-direction:column;gap:1px;}
   .vm-row{display:flex;align-items:center;gap:9px;padding:7px;border-radius:6px;transition:background 0.1s;}
   .vm-row:hover{background:var(--bg4);}
+  .vm-row.clickable{cursor:pointer;}
+  .vm-row.clickable:hover{background:var(--accent-bg);border-left:2px solid var(--accent);}
+  .vm-row.clickable:focus{outline:none;background:var(--accent-bg);}
   .vm-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
   .vm-dot.running{background:#22c55e;box-shadow:0 0 6px #22c55e40;}.vm-dot.stopped{background:#f87171;}
   .vm-info{flex:1;}.vm-name{font-size:12px;font-weight:600;color:var(--text2);}.vm-meta{font-size:10px;color:var(--text5);margin-top:1px;}
   .vm-badge{font-size:9px;font-weight:700;padding:2px 6px;border-radius:5px;}
   .badge-run{background:#14532d20;color:#4ade80;}.badge-stop{background:#7f1d1d20;color:#f87171;}
+  .row-arrow{color:var(--text5);font-size:16px;font-weight:300;flex-shrink:0;transition:color 0.1s;}
+  .vm-row.clickable:hover .row-arrow{color:var(--accent-t);}
+  .res-group{margin-bottom:10px;}
+  .res-group-label{font-size:9.5px;font-weight:700;color:var(--text4);text-transform:uppercase;letter-spacing:.08em;margin-bottom:5px;display:flex;align-items:center;gap:6px;padding:3px 4px;border-radius:5px;transition:background .12s;}
+  .res-group-label:hover{background:var(--bg4);}
+  .res-group-count{background:var(--bg4);color:var(--text5);padding:1px 5px;border-radius:99px;font-size:9px;}
+  .res-more{font-size:10px;padding:4px 7px;font-style:italic;}
+  .know-grid{display:flex;flex-direction:column;gap:1px;}
   .know-row{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);}
   .know-row:last-child{border-bottom:none;}
   .priority-pill{font-size:9px;font-weight:700;padding:2px 6px;border-radius:999px;flex-shrink:0;}
