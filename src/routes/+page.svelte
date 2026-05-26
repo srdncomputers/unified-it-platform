@@ -1,5 +1,7 @@
 <script>
   import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { signOut } from '$lib/supabase.js';
   import PatchMaster from '$lib/PatchMaster.svelte';
   import CommandPalette from '$lib/CommandPalette.svelte';
   import ToolResultCard from '$lib/ToolResultCard.svelte';
@@ -139,6 +141,7 @@
   function priorityColor(p){if(p==='critical')return'#f85149';if(p==='high')return'#d29922';return'#3fb950';}
   function handleChatKey(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat();}}
   function toggleTheme(){darkMode=!darkMode;}
+  async function handleSignOut(){await signOut();goto('/login');}
   function inferColumns(rows){if(!rows?.length)return[];return Object.keys(rows[0]).map(k=>({key:k,label:k.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()),mono:['size','region','id','type','version','ip'].some(s=>k.toLowerCase().includes(s)),bold:['name','title'].some(s=>k.toLowerCase().includes(s)),kind:['status','state','health'].some(s=>k.toLowerCase().includes(s))?'pill':undefined}));}
 
   function handleConnectionMade(platform){
@@ -349,8 +352,15 @@
       {#if darkMode}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg><span>Light</span>
       {:else}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><span>Dark</span>{/if}
     </button>
+    <a href="/settings" class="settings-btn" title="Settings">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+    </a>
     <div class="nav-avatar">R</div>
     <div class="nav-user-info"><div class="nav-user-name">Rupesh Sinha</div><div class="nav-user-role">Administrator</div></div>
+    <button class="signout-btn" onclick={handleSignOut} title="Sign Out">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+      <span>Sign Out</span>
+    </button>
   </div>
 </header>
 
@@ -1049,6 +1059,10 @@
   .empty-state{text-align:center;padding:26px 14px;color:var(--text5);}
   .empty-icon{font-size:24px;margin-bottom:6px;}
   .empty-state p{font-size:12px;line-height:1.6;}
+  .signout-btn{display:flex;align-items:center;gap:5px;background:rgba(230,57,70,0.08);border:1px solid rgba(230,57,70,0.2);color:#f87171;border-radius:7px;padding:5px 10px;font-family:'Inter',sans-serif;font-size:12px;font-weight:600;cursor:pointer;transition:all 0.15s;white-space:nowrap;}
+  .signout-btn:hover{background:rgba(230,57,70,0.18);border-color:#f87171;color:#fff;}
+  .settings-btn{display:flex;align-items:center;justify-content:center;width:28px;height:28px;background:var(--bg3);border:1px solid var(--border);border-radius:7px;color:var(--text4);text-decoration:none;transition:all 0.15s;}
+  .settings-btn:hover{background:var(--bg4);color:var(--text);border-color:var(--border2);}
   @media(max-width:900px){
     .left-sidebar{width:52px;}
     .ls-label,.ls-soon,.ls-section-label,.ls-footer,.ls-divider,.ls-conn-count,.ls-badge-crit{display:none;}
