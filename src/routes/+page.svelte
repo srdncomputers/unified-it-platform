@@ -1,7 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { signOut } from '$lib/supabase.js';
+  import { signOut, getSession } from '$lib/supabase.js';
   import PatchMaster from '$lib/PatchMaster.svelte';
   import CommandPalette from '$lib/CommandPalette.svelte';
   import ToolResultCard from '$lib/ToolResultCard.svelte';
@@ -134,6 +134,12 @@
   function handleChatKey(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat();}}
   function toggleTheme(){darkMode=!darkMode;}
   async function handleSignOut(){await signOut();goto('/login');}
+  async function authHeaders() {
+    const session = await getSession();
+    return session?.access_token
+      ? { 'Content-Type':'application/json', 'Authorization': `Bearer ${session.access_token}` }
+      : { 'Content-Type':'application/json' };
+  }
   function inferColumns(rows){if(!rows?.length)return[];return Object.keys(rows[0]).map(k=>({key:k,label:k.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()),mono:['size','region','id','type','version','ip'].some(s=>k.toLowerCase().includes(s)),bold:['name','title'].some(s=>k.toLowerCase().includes(s)),kind:['status','state','health'].some(s=>k.toLowerCase().includes(s))?'pill':undefined}));}
 
   function handleConnectionMade(platform){
@@ -145,7 +151,7 @@
   onMount(async()=>{
     document.documentElement.setAttribute('data-theme','dark');
     try{
-      const res=await fetch('/api/connect');
+      const res=await fetch('/api/connect',{headers:await authHeaders()});
       const data=await res.json();
       for(const c of data){const idx=platforms.findIndex(p=>p.id===c.platform);if(idx>=0)platforms[idx].status=c.status;}
     }catch{}
@@ -160,7 +166,7 @@
   async function connectPlatform(){
     connecting=true;connectError='';
     try{
-      const res=await fetch('/api/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({platform:connectingId,credentials:formValues})});
+      const res=await fetch('/api/connect',{method:'POST',headers:await authHeaders(),body:JSON.stringify({platform:connectingId,credentials:formValues})});
       const data=await res.json();
       if(!data.success){connectError=data.error||'Connection failed';connecting=false;return;}
       const idx=platforms.findIndex(p=>p.id===connectingId);
@@ -182,12 +188,12 @@
   async function loadPlatformData(platformId){
     try{
       const[statsRes,kbRes,convsRes,actsRes,assessRes,infraRes]=await Promise.all([
-        fetch(`/api/memory?type=stats&platform=${platformId}`).then(r=>r.json()),
-        fetch(`/api/memory?type=knowledge&platform=${platformId}`).then(r=>r.json()),
-        fetch(`/api/memory?type=conversations&platform=${platformId}`).then(r=>r.json()),
-        fetch(`/api/memory?type=actions&platform=${platformId}`).then(r=>r.json()),
-        fetch(`/api/memory?type=assessment&platform=${platformId}`).then(r=>r.json()),
-        fetch(`/api/memory?type=infrastructure&platform=${platformId}`).then(r=>r.json()),
+        fetch(`/api/memory?type=stats&platform=${platformId}`,{headers:await authHeaders()}).then(r=>r.json()),
+        fetch(`/api/memory?type=knowledge&platform=${platformId}`,{headers:await authHeaders()}).then(r=>r.json()),
+        fetch(`/api/memory?type=conversations&platform=${platformId}`,{headers:await authHeaders()}).then(r=>r.json()),
+        fetch(`/api/memory?type=actions&platform=${platformId}`,{headers:await authHeaders()}).then(r=>r.json()),
+        fetch(`/api/memory?type=assessment&platform=${platformId}`,{headers:await authHeaders()}).then(r=>r.json()),
+        fetch(`/api/memory?type=infrastructure&platform=${platformId}`,{headers:await authHeaders()}).then(r=>r.json()),
       ]);
       memStats=statsRes;knowledge=kbRes;conversations=convsRes;actions=actsRes;assessment=assessRes;infra=infraRes;
     }catch(e){console.error('Load error:',e);}
@@ -196,7 +202,7 @@
   async function runAssessment(){
     assessing=true;
     try{
-      const res=await fetch('/api/assess',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({platform:activePlatform.id,subscriptionId:selectedSub||formValues.subscriptionId})});
+      const res=await fetch('/api/assess',{method:'POST',headers:await authHeaders(),body:JSON.stringify({platform:activePlatform.id,subscriptionId:selectedSub||formValues.subscriptionId})});
       const data=await res.json();
       if(data.error)throw new Error(data.error);
       assessment=data;await loadPlatformData(activePlatform.id);
@@ -212,7 +218,7 @@
     chatLoading=true;agentSteps=[{text:'Loading context & memory...',done:true}];stepsFading=false;
     const apiUrl=activePlatform?.chatApi||'/api/chat';
     try{
-      const res=await fetch(apiUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:chatMessages.map(m=>({role:m.role,content:m.content})),platform:activePlatform?.id,subscriptionId:selectedSub||formValues.subscriptionId})});
+      const res=await fetch(apiUrl,{method:'POST',headers:await authHeaders(),body:JSON.stringify({messages:chatMessages.map(m=>({role:m.role,content:m.content})),platform:activePlatform?.id,subscriptionId:selectedSub||formValues.subscriptionId})});
       if(!res.ok)throw new Error(`HTTP ${res.status}`);
       const reader=res.body.getReader();const decoder=new TextDecoder();
       let buffer='';let finalAnswer='';let toolData=null;let toolName='';
@@ -243,13 +249,13 @@
   async function saveKnowledge(){
     if(!trainTitle.trim()||!trainContent.trim())return;trainSaving=true;
     try{
-      await fetch('/api/memory',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'add_knowledge',platform:activePlatform.id,category:trainCategory,title:trainTitle,content:trainContent,priority:trainPriority})});
+      await fetch('/api/memory',{method:'POST',headers:await authHeaders(),body:JSON.stringify({action:'add_knowledge',platform:activePlatform.id,category:trainCategory,title:trainTitle,content:trainContent,priority:trainPriority})});
       trainTitle='';trainContent='';await loadPlatformData(activePlatform.id);showToast('Knowledge saved!');
     }catch(e){showToast('Save failed','error');}trainSaving=false;
   }
 
   async function deleteKnowledge(id){
-    await fetch('/api/memory',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_knowledge',id})});
+    await fetch('/api/memory',{method:'POST',headers:await authHeaders(),body:JSON.stringify({action:'delete_knowledge',id})});
     await loadPlatformData(activePlatform.id);showToast('Deleted','error');
   }
 
