@@ -6,7 +6,10 @@ const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFz
 
 let _sb = null;
 export function getDB() {
-  if (!_sb) _sb = createClient(SUPABASE_URL, SUPABASE_ANON, { auth: { persistSession: false, autoRefreshToken: false } });
+  if (!_sb) _sb = createClient(SUPABASE_URL, SUPABASE_ANON, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    realtime: { transport: undefined }   // suppress Node.js WebSocket warning on Vercel
+  });
   return _sb;
 }
 
