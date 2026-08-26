@@ -1,4 +1,4 @@
-import { getConnector, saveConversation, getConversations, getKnowledge, getInfraByPlatform, upsertInfra, saveAction, getDB } from '$lib/memory.js';
+import { getConnector, saveConversation, getConversations, getKnowledge, getInfraByPlatform, upsertInfra, saveAction, getAIApiKey, getDB } from '$lib/memory.js';
 import { azureGet, azurePost } from '$lib/connectors/azure.js';
 import { callClaude, CLAUDE_MODEL } from '$lib/claude.js';
 
@@ -45,8 +45,7 @@ async function executeQuery(action, input, creds, SUB, send, userId) {
     case 'list_vms': {
       send('status', {icon:'📡', text:'Querying Azure Compute API...'});
       const data = await azureGet(creds, `/subscriptions/${SUB}/providers/Microsoft.Compute/virtualMachines?api-version=2023-07-01`);
-      const vmList = data.value||[];
-      const vms = await Promise.all(vmList.map(async vm => {
+      const vms = await Promise.all((data.value||[]).map(async vm => {
         const rg = vm.id.match(/resourceGroups\/([^\/]+)\//i)?.[1]||'';
         try {
           const iv = await azureGet(creds, `/subscriptions/${SUB}/resourceGroups/${rg}/providers/Microsoft.Compute/virtualMachines/${vm.name}/instanceView?api-version=2023-07-01`);
@@ -94,6 +93,11 @@ async function executeQuery(action, input, creds, SUB, send, userId) {
       const data = await azureGet(creds, `/subscriptions/${SUB}/providers/Microsoft.KeyVault/vaults?api-version=2023-07-01`);
       return { keyVaults:(data.value||[]).map(v=>({name:v.name,location:v.location,resourceGroup:v.id.match(/resourceGroups\/([^\/]+)\//i)?.[1]||''})), total:(data.value||[]).length };
     }
+    case 'list_vnets': {
+      send('status', {icon:'📡', text:'Querying Virtual Networks...'});
+      const data = await azureGet(creds, `/subscriptions/${SUB}/providers/Microsoft.Network/virtualNetworks?api-version=2023-09-01`);
+      return { vnets:(data.value||[]).map(v=>({name:v.name,location:v.location,addressSpace:v.properties?.addressSpace?.addressPrefixes,subnets:(v.properties?.subnets||[]).length})), total:(data.value||[]).length };
+    }
     case 'list_security_score': {
       send('status', {icon:'🛡️', text:'Querying security score...'});
       try { const data = await azureGet(creds, `/subscriptions/${SUB}/providers/Microsoft.Security/secureScores?api-version=2020-01-01`); return { secureScores:(data.value||[]).map(s=>({name:s.name,score:s.properties?.score?.current?.toFixed(1),max:s.properties?.score?.max?.toFixed(1)})) }; }
@@ -103,11 +107,6 @@ async function executeQuery(action, input, creds, SUB, send, userId) {
       send('status', {icon:'📡', text:'Querying IoT Hubs...'});
       const data = await azureGet(creds, `/subscriptions/${SUB}/providers/Microsoft.Devices/IotHubs?api-version=2023-06-30`);
       return { iotHubs:(data.value||[]).map(h=>({name:h.name,location:h.location,sku:h.sku?.name,state:h.properties?.state})), total:(data.value||[]).length };
-    }
-    case 'list_vnets': {
-      send('status', {icon:'📡', text:'Querying Virtual Networks...'});
-      const data = await azureGet(creds, `/subscriptions/${SUB}/providers/Microsoft.Network/virtualNetworks?api-version=2023-09-01`);
-      return { vnets:(data.value||[]).map(v=>({name:v.name,location:v.location,addressSpace:v.properties?.addressSpace?.addressPrefixes,subnets:(v.properties?.subnets||[]).length})), total:(data.value||[]).length };
     }
     case 'get_vm_metrics': {
       send('status', {icon:'📈', text:`Fetching CPU metrics for ${vm_name||resource_name}...`});
@@ -159,24 +158,9 @@ async function executeQuery(action, input, creds, SUB, send, userId) {
 async function executeWrite(action, input, creds, SUB, send, userId) {
   const { vm_name, resource_group } = input;
   switch(action) {
-    case 'start_vm': {
-      send('status', {icon:'▶️', text:`Starting ${vm_name}...`});
-      const r = await azurePost(creds, `/subscriptions/${SUB}/resourceGroups/${resource_group}/providers/Microsoft.Compute/virtualMachines/${vm_name}/start?api-version=2023-07-01`, {});
-      if (r.status===202||r.status===200) { await saveAction('azure','start_vm',`Started VM ${vm_name}`,'success',userId); return {success:true,message:`✅ VM ${vm_name} is starting.`}; }
-      return {success:false,error:r.data?.error?.message||'Start failed'};
-    }
-    case 'stop_vm': {
-      send('status', {icon:'⏹️', text:`Stopping ${vm_name}...`});
-      const r = await azurePost(creds, `/subscriptions/${SUB}/resourceGroups/${resource_group}/providers/Microsoft.Compute/virtualMachines/${vm_name}/deallocate?api-version=2023-07-01`, {});
-      if (r.status===202||r.status===200) { await saveAction('azure','stop_vm',`Stopped VM ${vm_name}`,'success',userId); return {success:true,message:`✅ VM ${vm_name} is stopping.`}; }
-      return {success:false,error:r.data?.error?.message||'Stop failed'};
-    }
-    case 'restart_vm': {
-      send('status', {icon:'🔄', text:`Restarting ${vm_name}...`});
-      const r = await azurePost(creds, `/subscriptions/${SUB}/resourceGroups/${resource_group}/providers/Microsoft.Compute/virtualMachines/${vm_name}/restart?api-version=2023-07-01`, {});
-      if (r.status===202||r.status===200) { await saveAction('azure','restart_vm',`Restarted VM ${vm_name}`,'success',userId); return {success:true,message:`✅ VM ${vm_name} is restarting.`}; }
-      return {success:false,error:r.data?.error?.message||'Restart failed'};
-    }
+    case 'start_vm': { send('status', {icon:'▶️', text:`Starting ${vm_name}...`}); const r=await azurePost(creds,`/subscriptions/${SUB}/resourceGroups/${resource_group}/providers/Microsoft.Compute/virtualMachines/${vm_name}/start?api-version=2023-07-01`,{}); if(r.status===202||r.status===200){await saveAction('azure','start_vm',`Started VM ${vm_name}`,'success',userId);return{success:true,message:`✅ VM ${vm_name} is starting.`};}return{success:false,error:r.data?.error?.message||'Start failed'}; }
+    case 'stop_vm':  { send('status', {icon:'⏹️', text:`Stopping ${vm_name}...`});  const r=await azurePost(creds,`/subscriptions/${SUB}/resourceGroups/${resource_group}/providers/Microsoft.Compute/virtualMachines/${vm_name}/deallocate?api-version=2023-07-01`,{}); if(r.status===202||r.status===200){await saveAction('azure','stop_vm',`Stopped VM ${vm_name}`,'success',userId);return{success:true,message:`✅ VM ${vm_name} is stopping.`};}return{success:false,error:r.data?.error?.message||'Stop failed'}; }
+    case 'restart_vm': { send('status', {icon:'🔄', text:`Restarting ${vm_name}...`}); const r=await azurePost(creds,`/subscriptions/${SUB}/resourceGroups/${resource_group}/providers/Microsoft.Compute/virtualMachines/${vm_name}/restart?api-version=2023-07-01`,{}); if(r.status===202||r.status===200){await saveAction('azure','restart_vm',`Restarted VM ${vm_name}`,'success',userId);return{success:true,message:`✅ VM ${vm_name} is restarting.`};}return{success:false,error:r.data?.error?.message||'Restart failed'}; }
     default: return {error:`Action "${action}" not implemented`};
   }
 }
@@ -191,11 +175,20 @@ export async function POST({ request }) {
     const userId = await getUserId(request);
     const { messages, platform, subscriptionId } = await request.json();
 
+    // ── Get user's Claude API key from Supabase ──────────
+    const apiKey = await getAIApiKey('claude', userId);
+    if (!apiKey) {
+      return new Response(
+        `data: ${JSON.stringify({ type:'error', data:'No Claude API key found. Please add your key in ⚙️ Settings → AI Keys.' })}\n\n`,
+        { headers: { 'Content-Type':'text/event-stream' } }
+      );
+    }
+
     const connector = await getConnector(platform, userId);
     if (!connector || connector.status !== 'connected') {
       return new Response(
-        `data: ${JSON.stringify({ type:'error', data:'Platform not connected. Please connect Azure in Settings.' })}\n\n`,
-        { headers: { 'Content-Type':'text/event-stream', 'Cache-Control':'no-cache' } }
+        `data: ${JSON.stringify({ type:'error', data:'Platform not connected. Please connect Azure in Connections.' })}\n\n`,
+        { headers: { 'Content-Type':'text/event-stream' } }
       );
     }
 
@@ -211,7 +204,7 @@ SUBSCRIPTION: ${SUB}
 KNOWN VMs:\n${vms.length>0?vms.map(v=>`  ${v.name} | ${v.status} | ${v.size} | ${v.location}`).join('\n'):'  Run assessment first to discover VMs'}
 KNOWLEDGE BASE:\n${knowledge.length>0?knowledge.map(k=>`  [${k.priority.toUpperCase()}] ${k.title}: ${k.content}`).join('\n'):'  No entries yet'}
 RECENT HISTORY:\n${recentConvs.length>0?recentConvs.map(c=>`  User: ${c.user_message?.substring(0,80)}\n  Agent: ${c.agent_response?.substring(0,100)}`).join('\n---\n'):'  No history yet'}
-RULES: 1. ALWAYS use query_azure — NEVER say "I don't have access". 2. For write actions: confirm with user first. 3. Format with emojis ✅ ⚠️ ❌ 💰 🖥️`;
+RULES: 1. ALWAYS use query_azure. 2. For write actions: confirm with user first. 3. Format with ✅ ⚠️ ❌ 💰 🖥️`;
 
     const { stream, send, close } = createStream();
 
@@ -222,7 +215,8 @@ RULES: 1. ALWAYS use query_azure — NEVER say "I don't have access". 2. For wri
 
         for (let i = 0; i < 10; i++) {
           send('status', {icon:'🔗', text:'Calling AI Agent...'});
-          const data = await callClaude({ model:CLAUDE_MODEL, max_tokens:4096, system:systemPrompt, tools:TOOLS, messages:currentMessages }, send);
+          // ── Pass apiKey to callClaude ────────────────────
+          const data = await callClaude({ model:CLAUDE_MODEL, max_tokens:4096, system:systemPrompt, tools:TOOLS, messages:currentMessages }, send, 4, apiKey);
           if (data.error) { send('error', data.error.message); close(); return; }
 
           if (data.stop_reason==='end_turn' || !data.content?.some(c=>c.type==='tool_use')) {
@@ -240,7 +234,7 @@ RULES: 1. ALWAYS use query_azure — NEVER say "I don't have access". 2. For wri
             if (block.type==='tool_use') {
               send('tool', {name:block.name, action:block.input?.action||''});
               let result;
-              if (block.name==='query_azure')   result = await executeQuery(block.input.action, block.input, creds, SUB, send, userId);
+              if (block.name==='query_azure')    result = await executeQuery(block.input.action, block.input, creds, SUB, send, userId);
               else if (block.name==='execute_azure') result = await executeWrite(block.input.action, block.input, creds, SUB, send, userId);
               else result = {error:`Unknown tool: ${block.name}`};
               toolResults.push({type:'tool_result', tool_use_id:block.id, content:JSON.stringify(result,null,2)});
@@ -248,7 +242,6 @@ RULES: 1. ALWAYS use query_azure — NEVER say "I don't have access". 2. For wri
           }
           currentMessages = [...currentMessages, {role:'user', content:toolResults}];
         }
-
         send('answer', 'Reached max steps. Please try a more specific question.');
         close();
       } catch(e) {
@@ -262,7 +255,6 @@ RULES: 1. ALWAYS use query_azure — NEVER say "I don't have access". 2. For wri
       headers: { 'Content-Type':'text/event-stream', 'Cache-Control':'no-cache', 'Connection':'keep-alive' }
     });
   } catch(e) {
-    console.error('Chat error:', e.message);
     return new Response(`data: ${JSON.stringify({type:'error',data:e.message})}\n\n`, { headers:{'Content-Type':'text/event-stream'} });
   }
 }

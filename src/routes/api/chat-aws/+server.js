@@ -1,4 +1,4 @@
-import { getConnector, saveConversation, getConversations, getKnowledge, getDB } from '$lib/memory.js';
+import { getConnector, saveConversation, getKnowledge, getAIApiKey, getDB } from '$lib/memory.js';
 import { callClaude, CLAUDE_MODEL } from '$lib/claude.js';
 import { createHmac, createHash } from 'crypto';
 
@@ -51,10 +51,8 @@ async function listEC2(creds) {
     } catch(e) { console.error(`EC2 ${region}:`, e.message); }
   }
   const seen = new Set();
-  const unique = instances.filter(i => { if (!i.instanceId || seen.has(i.instanceId)) return false; seen.add(i.instanceId); return true; });
-  return { instances: unique, total: unique.length };
+  return { instances: instances.filter(i => { if (!i.instanceId || seen.has(i.instanceId)) return false; seen.add(i.instanceId); return true; }), total: instances.length };
 }
-
 async function listS3(creds) {
   try {
     const now=new Date(); const amzDate=now.toISOString().replace(/[:-]|\.\d{3}/g,'').slice(0,15)+'Z'; const dateStamp=amzDate.slice(0,8);
@@ -68,52 +66,14 @@ async function listS3(creds) {
     return { buckets: names.map(name=>({name})), total: names.length };
   } catch(e) { return { error:e.message, buckets:[] }; }
 }
-
-async function listRDS(creds) {
-  const regions=[...new Set([creds.region||'us-east-1','us-east-1'])]; const all=[];
-  for (const r of regions) { try { const xml=await awsReq(creds,'rds',r,'POST','/','Action=DescribeDBInstances&Version=2014-10-31'); const ids=[...xml.matchAll(/<DBInstanceIdentifier>([^<]+)<\/DBInstanceIdentifier>/g)].map(m=>m[1]); const engines=[...xml.matchAll(/<Engine>([^<]+)<\/Engine>/g)].map(m=>m[1]); const statuses=[...xml.matchAll(/<DBInstanceStatus>([^<]+)<\/DBInstanceStatus>/g)].map(m=>m[1]); ids.forEach((id,i)=>all.push({id,engine:engines[i]||'',status:statuses[i]||'',region:r})); } catch {} }
-  return { instances:all, total:all.length };
-}
-
-async function listLambda(creds) {
-  const regions=[...new Set([creds.region||'us-east-1','us-east-1'])]; const all=[];
-  for (const r of regions) { try { const text=await awsReq(creds,'lambda',r,'GET','/2015-03-31/functions'); const data=JSON.parse(text); for (const f of (data?.Functions||[])) all.push({name:f.FunctionName,runtime:f.Runtime,memory:f.MemorySize+' MB',state:f.State||'Active',region:r}); } catch {} }
-  return { functions:all, total:all.length };
-}
-
-async function listEKS(creds) {
-  const regions=[...new Set([creds.region||'us-east-1','us-east-1'])]; const all=[];
-  for (const r of regions) { try { const text=await awsReq(creds,'eks',r,'GET','/clusters'); const data=JSON.parse(text); for (const name of (data?.clusters||[])) all.push({name,region:r}); } catch {} }
-  return { clusters:all, total:all.length };
-}
-
-async function listIAM(creds) {
-  try { const xml=await awsReq(creds,'iam','us-east-1','POST','/','Action=ListUsers&Version=2010-05-08'); const users=[...xml.matchAll(/<UserName>([^<]+)<\/UserName>/g)].map(m=>m[1]); return { users:users.map(u=>({username:u})), total:users.length }; }
-  catch(e) { return {error:e.message,users:[]}; }
-}
-
-async function listVPCs(creds) {
-  const regions=[...new Set([creds.region||'us-east-1','us-east-1'])]; const all=[];
-  for (const r of regions) { try { const xml=await awsReq(creds,'ec2',r,'POST','/','Action=DescribeVpcs&Version=2016-11-15'); const ids=[...xml.matchAll(/<vpcId>(vpc-[^<]+)<\/vpcId>/g)].map(m=>m[1]); const cidrs=[...xml.matchAll(/<cidrBlock>([^<]+)<\/cidrBlock>/g)].map(m=>m[1]); ids.forEach((id,i)=>all.push({vpcId:id,cidr:cidrs[i]||'',region:r})); } catch {} }
-  return { vpcs:all, total:all.length };
-}
-
-async function listSGs(creds) {
-  const regions=[...new Set([creds.region||'us-east-1','us-east-1'])]; const all=[];
-  for (const r of regions) { try { const xml=await awsReq(creds,'ec2',r,'POST','/','Action=DescribeSecurityGroups&Version=2016-11-15'); const ids=[...xml.matchAll(/<groupId>(sg-[^<]+)<\/groupId>/g)].map(m=>m[1]); const names=[...xml.matchAll(/<groupName>([^<]+)<\/groupName>/g)].map(m=>m[1]); ids.forEach((id,i)=>all.push({groupId:id,groupName:names[i]||'',region:r})); } catch {} }
-  return { securityGroups:all, total:all.length };
-}
-
-async function listAlarms(creds) {
-  const regions=[...new Set([creds.region||'us-east-1','us-east-1'])]; const all=[];
-  for (const r of regions) { try { const xml=await awsReq(creds,'monitoring',r,'POST','/','Action=DescribeAlarms&Version=2010-08-01'); const names=[...xml.matchAll(/<AlarmName>([^<]+)<\/AlarmName>/g)].map(m=>m[1]); const states=[...xml.matchAll(/<StateValue>([^<]+)<\/StateValue>/g)].map(m=>m[1]); names.forEach((n,i)=>all.push({name:n,state:states[i]||'',region:r})); } catch {} }
-  return { alarms:all, total:all.length };
-}
-
-async function getAccountInfo(creds) {
-  try { const xml=await awsReq(creds,'sts','us-east-1','POST','/','Action=GetCallerIdentity&Version=2011-06-15'); return { accountId:xmlVal(xml,'Account'), userId:xmlVal(xml,'UserId'), arn:xmlVal(xml,'Arn'), region:creds.region||'us-east-1' }; }
-  catch(e) { return {error:e.message}; }
-}
+async function listRDS(creds) { const regions=[...new Set([creds.region||'us-east-1','us-east-1'])]; const all=[]; for(const r of regions){try{const xml=await awsReq(creds,'rds',r,'POST','/','Action=DescribeDBInstances&Version=2014-10-31');const ids=[...xml.matchAll(/<DBInstanceIdentifier>([^<]+)<\/DBInstanceIdentifier>/g)].map(m=>m[1]);const engines=[...xml.matchAll(/<Engine>([^<]+)<\/Engine>/g)].map(m=>m[1]);const statuses=[...xml.matchAll(/<DBInstanceStatus>([^<]+)<\/DBInstanceStatus>/g)].map(m=>m[1]);ids.forEach((id,i)=>all.push({id,engine:engines[i]||'',status:statuses[i]||'',region:r}));}catch{}}return{instances:all,total:all.length}; }
+async function listLambda(creds) { const regions=[...new Set([creds.region||'us-east-1','us-east-1'])]; const all=[]; for(const r of regions){try{const text=await awsReq(creds,'lambda',r,'GET','/2015-03-31/functions');const data=JSON.parse(text);for(const f of(data?.Functions||[]))all.push({name:f.FunctionName,runtime:f.Runtime,memory:f.MemorySize+' MB',state:f.State||'Active',region:r});}catch{}}return{functions:all,total:all.length}; }
+async function listEKS(creds) { const regions=[...new Set([creds.region||'us-east-1','us-east-1'])]; const all=[]; for(const r of regions){try{const text=await awsReq(creds,'eks',r,'GET','/clusters');const data=JSON.parse(text);for(const name of(data?.clusters||[]))all.push({name,region:r});}catch{}}return{clusters:all,total:all.length}; }
+async function listIAM(creds) { try{const xml=await awsReq(creds,'iam','us-east-1','POST','/','Action=ListUsers&Version=2010-05-08');const users=[...xml.matchAll(/<UserName>([^<]+)<\/UserName>/g)].map(m=>m[1]);return{users:users.map(u=>({username:u})),total:users.length};}catch(e){return{error:e.message,users:[]};} }
+async function listVPCs(creds) { const regions=[...new Set([creds.region||'us-east-1','us-east-1'])]; const all=[]; for(const r of regions){try{const xml=await awsReq(creds,'ec2',r,'POST','/','Action=DescribeVpcs&Version=2016-11-15');const ids=[...xml.matchAll(/<vpcId>(vpc-[^<]+)<\/vpcId>/g)].map(m=>m[1]);const cidrs=[...xml.matchAll(/<cidrBlock>([^<]+)<\/cidrBlock>/g)].map(m=>m[1]);ids.forEach((id,i)=>all.push({vpcId:id,cidr:cidrs[i]||'',region:r}));}catch{}}return{vpcs:all,total:all.length}; }
+async function listSGs(creds) { const regions=[...new Set([creds.region||'us-east-1','us-east-1'])]; const all=[]; for(const r of regions){try{const xml=await awsReq(creds,'ec2',r,'POST','/','Action=DescribeSecurityGroups&Version=2016-11-15');const ids=[...xml.matchAll(/<groupId>(sg-[^<]+)<\/groupId>/g)].map(m=>m[1]);const names=[...xml.matchAll(/<groupName>([^<]+)<\/groupName>/g)].map(m=>m[1]);ids.forEach((id,i)=>all.push({groupId:id,groupName:names[i]||'',region:r}));}catch{}}return{securityGroups:all,total:all.length}; }
+async function listAlarms(creds) { const regions=[...new Set([creds.region||'us-east-1','us-east-1'])]; const all=[]; for(const r of regions){try{const xml=await awsReq(creds,'monitoring',r,'POST','/','Action=DescribeAlarms&Version=2010-08-01');const names=[...xml.matchAll(/<AlarmName>([^<]+)<\/AlarmName>/g)].map(m=>m[1]);const states=[...xml.matchAll(/<StateValue>([^<]+)<\/StateValue>/g)].map(m=>m[1]);names.forEach((n,i)=>all.push({name:n,state:states[i]||'',region:r}));}catch{}}return{alarms:all,total:all.length}; }
+async function getAccountInfo(creds) { try{const xml=await awsReq(creds,'sts','us-east-1','POST','/','Action=GetCallerIdentity&Version=2011-06-15');return{accountId:xmlVal(xml,'Account'),userId:xmlVal(xml,'UserId'),arn:xmlVal(xml,'Arn'),region:creds.region||'us-east-1'};}catch(e){return{error:e.message};} }
 
 function createStream() {
   let controller;
@@ -129,21 +89,19 @@ const TOOLS = [{ name:'query_aws', description:`Query live AWS infrastructure. A
 async function executeQuery(action, creds, send) {
   send('tool', { name:'query_aws', action });
   try {
-    let result;
     switch(action) {
-      case 'list_ec2':               result = await listEC2(creds); break;
-      case 'list_s3':                result = await listS3(creds); break;
-      case 'list_vpcs':              result = await listVPCs(creds); break;
-      case 'list_security_groups':   result = await listSGs(creds); break;
-      case 'list_rds':               result = await listRDS(creds); break;
-      case 'list_lambda':            result = await listLambda(creds); break;
-      case 'list_eks':               result = await listEKS(creds); break;
-      case 'list_cloudwatch_alarms': result = await listAlarms(creds); break;
-      case 'list_iam_users':         result = await listIAM(creds); break;
-      case 'get_account_info':       result = await getAccountInfo(creds); break;
-      default: result = { error:`Unknown action: ${action}` };
+      case 'list_ec2':               return await listEC2(creds);
+      case 'list_s3':                return await listS3(creds);
+      case 'list_vpcs':              return await listVPCs(creds);
+      case 'list_security_groups':   return await listSGs(creds);
+      case 'list_rds':               return await listRDS(creds);
+      case 'list_lambda':            return await listLambda(creds);
+      case 'list_eks':               return await listEKS(creds);
+      case 'list_cloudwatch_alarms': return await listAlarms(creds);
+      case 'list_iam_users':         return await listIAM(creds);
+      case 'get_account_info':       return await getAccountInfo(creds);
+      default: return { error:`Unknown action: ${action}` };
     }
-    return result;
   } catch(e) { return { error:e.message }; }
 }
 
@@ -151,6 +109,12 @@ export async function POST({ request }) {
   try {
     const userId = await getUserId(request);
     const { messages } = await request.json();
+
+    // ── Get user's AI API key ────────────────────────────
+    const apiKey = await getAIApiKey('claude', userId);
+    if (!apiKey) {
+      return new Response(`data: ${JSON.stringify({type:'error',data:'No Claude API key found. Please add your key in ⚙️ Settings → AI Keys.'})}\n\n`, { headers:{'Content-Type':'text/event-stream'} });
+    }
 
     const connector = await getConnector('aws', userId);
     if (!connector || connector.status !== 'connected') {
@@ -162,16 +126,15 @@ export async function POST({ request }) {
     const systemPrompt = `You are an expert AWS Cloud Architect AI agent with live access to the infrastructure.
 Account region: ${creds.region||'us-east-1'}
 ${knowledge.length>0 ? 'CONTEXT:\n'+knowledge.map(k=>`[${k.priority.toUpperCase()}] ${k.title}: ${k.content}`).join('\n') : ''}
-ALWAYS use the query_aws tool — never guess or make up data. Format results clearly with tables and emojis.`;
+ALWAYS use the query_aws tool — never guess. Format results clearly with tables and emojis.`;
 
     const { stream, send, close } = createStream();
-
     (async () => {
       try {
         send('status', { text:'Connecting to AWS...' });
         let msgs = [...messages];
         for (let i = 0; i < 8; i++) {
-          const data = await callClaude({ model:CLAUDE_MODEL, max_tokens:4096, system:systemPrompt, tools:TOOLS, messages:msgs }, send);
+          const data = await callClaude({ model:CLAUDE_MODEL, max_tokens:4096, system:systemPrompt, tools:TOOLS, messages:msgs }, send, 4, apiKey);
           if (data.error) { send('error', data.error.message||'Claude error'); close(); return; }
           if (data.stop_reason==='end_turn' || !data.content?.some(c=>c.type==='tool_use')) {
             const text = data.content?.find(c=>c.type==='text')?.text || 'Done.';
@@ -192,7 +155,6 @@ ALWAYS use the query_aws tool — never guess or make up data. Format results cl
         send('answer','Max iterations reached.'); close();
       } catch(e) { send('error', e.message); close(); }
     })();
-
     return new Response(stream, { headers:{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive'} });
   } catch(e) {
     return new Response(`data: ${JSON.stringify({type:'error',data:e.message})}\n\n`, { headers:{'Content-Type':'text/event-stream'} });
