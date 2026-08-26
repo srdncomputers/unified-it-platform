@@ -1,5 +1,6 @@
 // memory.js — Supabase backend (replaces sql.js SQLite)
 import { createClient } from '@supabase/supabase-js';
+import ws from 'ws';
 
 const SUPABASE_URL  = 'https://lhqibksqvagjdttxarkb.supabase.co';
 const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxocWlia3NxdmFnamR0dHhhcmtiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc2NDYzMzEsImV4cCI6MjEwMzIyMjMzMX0.8KSePeABCMUl08xniO3euDPwp8zA2n7A2VejqQv2IWM';
@@ -8,7 +9,7 @@ let _sb = null;
 export function getDB() {
   if (!_sb) _sb = createClient(SUPABASE_URL, SUPABASE_ANON, {
     auth: { persistSession: false, autoRefreshToken: false },
-    realtime: { transport: undefined }   // suppress Node.js WebSocket warning on Vercel
+    realtime: { transport: ws },
   });
   return _sb;
 }
@@ -95,7 +96,7 @@ export async function getKnowledge(platform, userId) {
   return data || [];
 }
 
-export async function deleteKnowledge(id, userId) {
+export async function deleteKnowledge(id) {
   const sb = getDB();
   await sb.from('knowledge_base').delete().eq('id', id);
 }
@@ -283,7 +284,8 @@ export async function removeTeamMember(memberId) {
 }
 
 export async function getPatchStats(userId) {
-  const sb = getDB(); const u = userId || await uid(); if (!u) return { total: 0, scheduled: 0, in_progress: 0, completed: 0 };
+  const sb = getDB(); const u = userId || await uid();
+  if (!u) return { total: 0, scheduled: 0, in_progress: 0, completed: 0 };
   const [total, scheduled, inprog, completed] = await Promise.all([
     sb.from('patch_runbooks').select('id', { count: 'exact', head: true }).eq('user_id', u),
     sb.from('patch_runbooks').select('id', { count: 'exact', head: true }).eq('user_id', u).eq('status', 'scheduled'),
