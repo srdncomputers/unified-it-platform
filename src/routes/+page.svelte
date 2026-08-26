@@ -104,15 +104,7 @@
   let toastVisible=$state(false);
   let alertsFilter=$state('all');
 
-  const MOCK_ALERTS=[
-    {id:1,sev:'crit',title:'Suspicious sign-in · ERPAPP',source:'Azure Defender · severity high',time:'02:14',cloud:'azure'},
-    {id:2,sev:'crit',title:'RDS CPU > 90% · erp-db-prod',source:'CloudWatch · sustained 12m',time:'02:05',cloud:'aws'},
-    {id:3,sev:'crit',title:'GKE node failure · prod-cluster-1',source:'GCP Operations · 1 node NotReady',time:'01:58',cloud:'gcp'},
-    {id:4,sev:'warn',title:'Key Vault secret expires in 14 days',source:'Azure · prod-kv',time:'01:42',cloud:'azure'},
-    {id:5,sev:'warn',title:'Untagged GCE instances · 4 found',source:'GCP · cost policy violation',time:'01:18',cloud:'gcp'},
-    {id:6,sev:'warn',title:'S3 bucket public access · logs-archive',source:'AWS · IAM scan',time:'00:54',cloud:'aws'},
-    {id:7,sev:'info',title:'Backup completed · web-01',source:'Azure · success',time:'00:45',cloud:'azure'},
-  ];
+  const MOCK_ALERTS = [];
 
   const AL={list_vms:'Virtual Machines',list_aks_clusters:'AKS Clusters',list_app_services:'App Services',list_functions:'Functions',list_storage_accounts:'Storage Accounts',list_vnets:'VNets',list_load_balancers:'Load Balancers',list_firewalls:'Firewalls',list_sql_databases:'SQL Databases',list_cosmos_accounts:'Cosmos DB',list_entra_users:'Entra Users',list_entra_groups:'Groups',list_defender_alerts:'Defender Alerts',list_key_vaults:'Key Vaults',list_security_score:'Security Score',list_data_factories:'Data Factories',list_iot_hubs:'IoT Hubs',list_alerts:'Azure Alerts',get_vm_metrics:'VM Metrics',check_vm_backup:'Backup Status',get_cost_breakdown:'Cost Analysis',list_resource_groups:'Resource Groups',list_ec2:'EC2 Instances',list_s3:'S3 Buckets',list_vpcs:'VPCs',list_rds:'RDS Databases',list_lambda:'Lambda Functions',list_eks:'EKS Clusters',list_cloudwatch_alarms:'CloudWatch',list_iam_users:'IAM Users',list_gce:'Compute Engine',list_gke:'GKE Clusters',list_gcs:'Cloud Storage',list_cloud_sql:'Cloud SQL',list_cloud_functions:'Cloud Functions',list_cloud_run:'Cloud Run',list_bigquery:'BigQuery',list_service_accounts:'Service Accounts'};
 
@@ -306,7 +298,16 @@
   function primaryResourceLabel(pid){return pid==='azure'?'Virtual Machines':pid==='aws'?'EC2 Instances':pid==='gcp'?'Compute Engine':'Resources';}
   function isRunning(r,pid){return pid==='azure'?r.status?.toLowerCase()==='running':pid==='aws'?r.status==='running':pid==='gcp'?r.status==='RUNNING':false;}
 
-  let overviewSnapshot=$derived({resources:infra.length||247,resourcesDelta:12,costMTD:8412,costDeltaPct:-3,health:assessment?.score??87,healthDelta:4,alertsTotal:MOCK_ALERTS.length,alertsCritical:criticalAlerts});
+  let overviewSnapshot=$derived({
+    resources: infra.length || 0,
+    resourcesDelta: 0,
+    costMTD: 0,
+    costDeltaPct: 0,
+    health: assessment?.score ?? 0,
+    healthDelta: 0,
+    alertsTotal: MOCK_ALERTS.length,
+    alertsCritical: criticalAlerts
+  });
   let overviewPlatforms=$derived(platforms.filter(p=>p.tier==='cloud').map(p=>({id:p.id,name:p.name,shortName:p.shortName,meta:p.status==='connected'?'Connected · last sync 2m':p.status==='coming_soon'?'Coming soon':'Not connected',score:p.id==='azure'?84:p.id==='aws'?62:p.id==='gcp'?91:0,status:p.status==='connected'?'ok':'disconnected',color:p.color})));
 </script>
 
@@ -628,7 +629,7 @@
 
     {:else if activeView==='overview'}
       <div class="overview-page">
-        <div class="overview-hello">Good {new Date().getHours()<12?'morning':new Date().getHours()<17?'afternoon':'evening'}, Rupesh.<span class="ov-sub">{overviewPlatforms.filter(p=>p.status==='ok').length} clouds healthy · {MOCK_ALERTS.length} active alerts · spending tracking <span style="color:#3fb950">3% under</span> budget.</span></div>
+        <div class="overview-hello">Good {new Date().getHours()<12?'morning':new Date().getHours()<17?'afternoon':'evening'}, Rupesh.<span class="ov-sub">{overviewPlatforms.filter(p=>p.status==='ok').length} cloud{overviewPlatforms.filter(p=>p.status==='ok').length!==1?'s':''} connected{overviewSnapshot.resources>0?' · '+overviewSnapshot.resources+' resources discovered':' · connect a cloud to get started'}.</span></div>
         <div class="ov-kpis">
           <div class="ov-kpi"><div class="ov-kpi-label">Resources</div><div class="ov-kpi-val">{overviewSnapshot.resources}</div><div class="ov-kpi-delta up">▲ {overviewSnapshot.resourcesDelta} vs last week</div></div>
           <div class="ov-kpi"><div class="ov-kpi-label">Cost · MTD</div><div class="ov-kpi-val">${overviewSnapshot.costMTD.toLocaleString()}</div><div class="ov-kpi-delta up">▼ {Math.abs(overviewSnapshot.costDeltaPct)}% vs forecast</div></div>
@@ -662,9 +663,7 @@
         <div class="panel" style="margin-top:14px">
           <div class="panel-hdr"><span>Recent agent activity</span><span class="panel-count">last 24h</span></div>
           <div class="activity-log">
-            <div class="al-row"><span class="al-time">02:14</span><span class="al-cloud">Azure</span><span>Backup status check for <strong>ERPAPP</strong> — flagged <strong style="color:#d29922">db-bkp</strong> 11d behind SLA</span></div>
-            <div class="al-row"><span class="al-time">01:42</span><span class="al-cloud">AWS</span><span>Cost breakdown · MTD spend $3,128 across 12 accounts</span></div>
-            <div class="al-row"><span class="al-time">00:51</span><span class="al-cloud">GCP</span><span>Listed 18 Compute Engine instances · 17 RUNNING</span></div>
+            <div class="empty-state" style="padding:16px 0"><div class="empty-icon">⚡</div><p>No activity yet · Connect a cloud and run an assessment to get started</p></div>
           </div>
         </div>
       </div>
