@@ -110,10 +110,21 @@ async function executeQuery(action, input, creds, SUB, send, userId) {
     }
     case 'get_vm_metrics': {
       send('status', {icon:'📈', text:`Fetching CPU metrics for ${vm_name||resource_name}...`});
+      let targetRG = RG;
+      if (!targetRG) {
+        try {
+          const data = await azureGet(creds, `/subscriptions/${SUB}/providers/Microsoft.Compute/virtualMachines?api-version=2023-07-01`);
+          const vm = (data.value||[]).find(v=>v.name.toLowerCase()===(vm_name||resource_name||'').toLowerCase());
+          if (vm) targetRG = vm.id.match(/resourceGroups\/([^\/]+)\//i)?.[1]||'';
+        } catch {}
+      }
+      if (!targetRG) return { error:`Could not find resource group for VM "${vm_name||resource_name}". Please run list_vms first.` };
       const endT=new Date().toISOString(), startT=new Date(Date.now()-3600000).toISOString();
-      const m = await azureGet(creds, `/subscriptions/${SUB}/resourceGroups/${RG}/providers/Microsoft.Compute/virtualMachines/${vm_name||resource_name}/providers/microsoft.insights/metrics?api-version=2019-07-01&metricnames=Percentage CPU&timespan=${startT}/${endT}&interval=PT5M`);
-      const pts=(m.value?.[0]?.timeseries?.[0]?.data||[]).filter(d=>d.average!==undefined);
-      return { vmName:vm_name||resource_name, cpuAverage:`${pts.length?(pts.reduce((s,d)=>s+d.average,0)/pts.length).toFixed(1):'N/A'}%`, cpuMax:`${pts.length?Math.max(...pts.map(d=>d.average)).toFixed(1):'N/A'}%`, period:'Last 1 hour' };
+      try {
+        const m = await azureGet(creds, `/subscriptions/${SUB}/resourceGroups/${targetRG}/providers/Microsoft.Compute/virtualMachines/${vm_name||resource_name}/providers/microsoft.insights/metrics?api-version=2019-07-01&metricnames=Percentage CPU&timespan=${startT}/${endT}&interval=PT5M`);
+        const pts=(m.value?.[0]?.timeseries?.[0]?.data||[]).filter(d=>d.average!==undefined);
+        return { vmName:vm_name||resource_name, resourceGroup:targetRG, cpuAverage:`${pts.length?(pts.reduce((s,d)=>s+d.average,0)/pts.length).toFixed(1):'N/A'}%`, cpuMax:`${pts.length?Math.max(...pts.map(d=>d.average)).toFixed(1):'N/A'}%`, period:'Last 1 hour' };
+      } catch(e) { return { error:e.message }; }
     }
     case 'check_vm_backup': {
       send('status', {icon:'🔒', text:'Querying backup vaults...'});
