@@ -109,7 +109,7 @@
   const AL={list_vms:'Virtual Machines',list_aks_clusters:'AKS Clusters',list_app_services:'App Services',list_functions:'Functions',list_storage_accounts:'Storage Accounts',list_vnets:'VNets',list_load_balancers:'Load Balancers',list_firewalls:'Firewalls',list_sql_databases:'SQL Databases',list_cosmos_accounts:'Cosmos DB',list_entra_users:'Entra Users',list_entra_groups:'Groups',list_defender_alerts:'Defender Alerts',list_key_vaults:'Key Vaults',list_security_score:'Security Score',list_data_factories:'Data Factories',list_iot_hubs:'IoT Hubs',list_alerts:'Azure Alerts',get_vm_metrics:'VM Metrics',check_vm_backup:'Backup Status',get_cost_breakdown:'Cost Analysis',list_resource_groups:'Resource Groups',list_ec2:'EC2 Instances',list_s3:'S3 Buckets',list_vpcs:'VPCs',list_rds:'RDS Databases',list_lambda:'Lambda Functions',list_eks:'EKS Clusters',list_cloudwatch_alarms:'CloudWatch',list_iam_users:'IAM Users',list_gce:'Compute Engine',list_gke:'GKE Clusters',list_gcs:'Cloud Storage',list_cloud_sql:'Cloud SQL',list_cloud_functions:'Cloud Functions',list_cloud_run:'Cloud Run',list_bigquery:'BigQuery',list_service_accounts:'Service Accounts'};
 
   let connectedCount=$derived(platforms.filter(p=>p.status==='connected').length);
-  let criticalAlerts=$derived(MOCK_ALERTS.filter(a=>a.sev==='crit').length);
+  let criticalAlerts=$derived(MOCK_ALERTS.filter(a=>a.sev==='crit').length || realCritical || 0);
   let filteredAlerts=$derived(alertsFilter==='all'?MOCK_ALERTS:MOCK_ALERTS.filter(a=>a.sev===alertsFilter));
 
   let cmdkItems=$derived([
@@ -304,6 +304,15 @@
   function primaryResourceLabel(pid){return pid==='azure'?'Virtual Machines':pid==='aws'?'EC2 Instances':pid==='gcp'?'Compute Engine':'Resources';}
   function isRunning(r,pid){return pid==='azure'?r.status?.toLowerCase()==='running':pid==='aws'?r.status==='running':pid==='gcp'?r.status==='RUNNING':false;}
 
+  // Real alerts come from assessment findings (lines starting with ⚠️ or 🔴)
+  let realAlerts=$derived(
+    assessment?.findings
+      ? (Array.isArray(assessment.findings) ? assessment.findings : [])
+          .filter(f => f.startsWith('⚠️') || f.startsWith('🔴'))
+      : []
+  );
+  let realCritical=$derived(realAlerts.filter(f=>f.startsWith('🔴')).length);
+
   let overviewSnapshot=$derived({
     resources: infra.length || 0,
     resourcesDelta: 0,
@@ -311,8 +320,8 @@
     costDeltaPct: 0,
     health: assessment?.score ?? 0,
     healthDelta: 0,
-    alertsTotal: MOCK_ALERTS.length,
-    alertsCritical: criticalAlerts
+    alertsTotal: realAlerts.length,
+    alertsCritical: realCritical
   });
   let overviewPlatforms=$derived(platforms.filter(p=>p.tier==='cloud').map(p=>({id:p.id,name:p.name,shortName:p.shortName,meta:p.status==='connected'?'Connected · last sync 2m':p.status==='coming_soon'?'Coming soon':'Not connected',score:p.id==='azure'?84:p.id==='aws'?62:p.id==='gcp'?91:0,status:p.status==='connected'?'ok':'disconnected',color:p.color})));
 </script>
@@ -657,13 +666,15 @@
           </div>
           <div class="panel">
             <div class="panel-hdr"><span>Active alerts</span><span class="panel-count crit">{criticalAlerts} critical</span><button class="panel-more" onclick={()=>activeView='alerts'}>Inbox →</button></div>
-            {#each MOCK_ALERTS.slice(0,5) as a}
-              <div class="alert-row" onclick={()=>activeView='alerts'}>
-                <span class="alert-dot {a.sev}"></span>
-                <div class="alert-info"><div class="alert-ti">{a.title}</div><div class="alert-mt">{a.source}</div></div>
-                <span class="alert-tm">{a.time}</span>
+            {#each realAlerts.slice(0,5) as a}
+              <div class="alert-row">
+                <span class="alert-dot {a.startsWith('🔴')?'crit':'warn'}"></span>
+                <div class="alert-info"><div class="alert-ti">{a.replace(/^[⚠️🔴]s*/,'')}</div><div class="alert-mt">Assessment finding</div></div>
               </div>
             {/each}
+            {#if realAlerts.length === 0}
+              <div class="empty-state" style="padding:12px 0"><p>No alerts · Run an assessment to detect issues</p></div>
+            {/if}
           </div>
         </div>
         <div class="panel" style="margin-top:14px">
