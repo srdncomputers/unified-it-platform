@@ -345,7 +345,7 @@
 <header class="global-nav">
   <div class="nav-brand">
     <div class="nav-logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" fill="#3b82f6" stroke="#3b82f6" stroke-width="1" stroke-linejoin="round"/></svg></div>
-    <div><div class="nav-brand-name">SRDN <span>Unified IT</span></div><div class="nav-brand-sub">Intelligence Platform</div></div>
+    <div><div class="nav-brand-name"><span>Unified IT</span></div><div class="nav-brand-sub">Intelligence Platform</div></div>
   </div>
   <button class="nav-search" onclick={()=>cmdkOpen=true}>
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="17" y2="17"/></svg>
