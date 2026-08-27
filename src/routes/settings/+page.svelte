@@ -8,9 +8,6 @@
   } from '$lib/supabase.js';
   import { goto } from '$app/navigation';
 
-  // GCP placeholder stored as variable to avoid Svelte template parsing issues
-  const GCP_JSON_PLACEHOLDER = '{"type":"service_account","project_id":"...","private_key":"..."}';
-
   let user       = $state(null);
   let profile    = $state(null);
   let aiKeys     = $state([]);
@@ -26,9 +23,12 @@
   let editingAccount  = $state(null);
   let accountForm = $state({
     provider:'aws', label:'', account_id:'', color:'#00b4d8',
+    // AWS
     aws_access_key_id:'', aws_secret_access_key:'', aws_region:'us-east-1',
+    // Azure
     azure_tenant_id:'', azure_client_id:'', azure_client_secret:'', azure_subscription_id:'',
-    gcp_project_id:'', gcp_service_account_json:''
+    // GCP — simple fields (no JSON paste needed)
+    gcp_project_id:'', gcp_client_email:'', gcp_private_key:''
   });
 
   const PROVIDERS = [
@@ -73,6 +73,15 @@
 
   function editAccount(acc) {
     editingAccount = acc;
+    // For GCP — extract simple fields from stored service account JSON
+    let gcpEmail = '', gcpKey = '';
+    if (acc.provider === 'gcp' && acc.credentials?.service_account_json) {
+      try {
+        const sa = JSON.parse(acc.credentials.service_account_json);
+        gcpEmail = sa.client_email || '';
+        gcpKey   = sa.private_key  || '';
+      } catch {}
+    }
     accountForm = {
       provider: acc.provider, label: acc.label,
       account_id: acc.account_id || '', color: acc.color || '#00b4d8',
@@ -84,7 +93,8 @@
       azure_client_secret:   acc.credentials?.client_secret || '',
       azure_subscription_id: acc.credentials?.subscription_id || '',
       gcp_project_id:        acc.credentials?.project_id || '',
-      gcp_service_account_json: acc.credentials?.service_account_json || '',
+      gcp_client_email:      gcpEmail,
+      gcp_private_key:       gcpKey,
     };
     showAccountForm = true;
   }
@@ -92,14 +102,48 @@
   async function handleSaveAccount() {
     if (!accountForm.label.trim()) { showToast('Please enter a label', 'error'); return; }
     let credentials = {};
+
     if (accountForm.provider === 'aws') {
-      credentials = { aws_access_key_id: accountForm.aws_access_key_id.trim(), aws_secret_access_key: accountForm.aws_secret_access_key.trim(), aws_region: accountForm.aws_region };
+      credentials = {
+        aws_access_key_id:     accountForm.aws_access_key_id.trim(),
+        aws_secret_access_key: accountForm.aws_secret_access_key.trim(),
+        aws_region:            accountForm.aws_region,
+      };
     } else if (accountForm.provider === 'azure') {
-      credentials = { tenant_id: accountForm.azure_tenant_id.trim(), client_id: accountForm.azure_client_id.trim(), client_secret: accountForm.azure_client_secret.trim(), subscription_id: accountForm.azure_subscription_id.trim() };
+      credentials = {
+        tenant_id:       accountForm.azure_tenant_id.trim(),
+        client_id:       accountForm.azure_client_id.trim(),
+        client_secret:   accountForm.azure_client_secret.trim(),
+        subscription_id: accountForm.azure_subscription_id.trim(),
+      };
     } else if (accountForm.provider === 'gcp') {
-      credentials = { project_id: accountForm.gcp_project_id.trim(), service_account_json: accountForm.gcp_service_account_json.trim() };
+      if (!accountForm.gcp_project_id.trim())   { showToast('Please enter a Project ID', 'error'); return; }
+      if (!accountForm.gcp_client_email.trim())  { showToast('Please enter a Client Email', 'error'); return; }
+      if (!accountForm.gcp_private_key.trim())   { showToast('Please enter a Private Key', 'error'); return; }
+
+      // Build the service account JSON from individual fields
+      // so gcp.js (getGCPToken) can use it as-is
+      const serviceAccountJson = JSON.stringify({
+        type:         'service_account',
+        project_id:   accountForm.gcp_project_id.trim(),
+        client_email: accountForm.gcp_client_email.trim(),
+        private_key:  accountForm.gcp_private_key.trim().replace(/\\n/g, '\n'),
+      });
+      credentials = {
+        project_id:           accountForm.gcp_project_id.trim(),
+        service_account_json: serviceAccountJson,
+      };
     }
-    const payload = { ...(editingAccount ? { id: editingAccount.id } : {}), provider: accountForm.provider, label: accountForm.label.trim(), account_id: accountForm.account_id.trim(), color: accountForm.color, credentials, status: 'disconnected' };
+
+    const payload = {
+      ...(editingAccount ? { id: editingAccount.id } : {}),
+      provider:   accountForm.provider,
+      label:      accountForm.label.trim(),
+      account_id: accountForm.account_id.trim(),
+      color:      accountForm.color,
+      credentials,
+      status: 'disconnected',
+    };
     const { error } = await saveCloudAccount(payload);
     if (error) { showToast(error.message, 'error'); return; }
     const { data: a } = await getCloudAccounts();
@@ -119,7 +163,12 @@
   }
 
   function resetAccountForm() {
-    accountForm = { provider:'aws', label:'', account_id:'', color:'#00b4d8', aws_access_key_id:'', aws_secret_access_key:'', aws_region:'us-east-1', azure_tenant_id:'', azure_client_id:'', azure_client_secret:'', azure_subscription_id:'', gcp_project_id:'', gcp_service_account_json:'' };
+    accountForm = {
+      provider:'aws', label:'', account_id:'', color:'#00b4d8',
+      aws_access_key_id:'', aws_secret_access_key:'', aws_region:'us-east-1',
+      azure_tenant_id:'', azure_client_id:'', azure_client_secret:'', azure_subscription_id:'',
+      gcp_project_id:'', gcp_client_email:'', gcp_private_key:''
+    };
   }
 
   async function handleSignOut() { await signOut(); goto('/login'); }
@@ -254,6 +303,7 @@
         <button class="modal-x" onclick={()=>{showAccountForm=false;editingAccount=null;}}>✕</button>
       </div>
       <div class="modal-body">
+
         {#if !editingAccount}
           <div class="fg"><label>Cloud Provider</label>
             <div class="provider-grid">
@@ -265,44 +315,60 @@
             </div>
           </div>
         {/if}
+
         <div class="grid-2">
           <div class="fg"><label>Label *</label><input bind:value={accountForm.label} placeholder="e.g. Production, Dev"/></div>
-          <div class="fg"><label>Account/Subscription ID</label><input bind:value={accountForm.account_id} placeholder="123456789012" style="font-family:monospace"/></div>
+          <div class="fg"><label>Account / Subscription ID</label><input bind:value={accountForm.account_id} placeholder="123456789012" style="font-family:monospace"/></div>
         </div>
 
+        <!-- ── AWS ── -->
         {#if accountForm.provider === 'aws'}
           <div class="cred-section">
             <div class="cred-title">🔶 AWS Credentials</div>
             <div class="grid-2">
               <div class="fg"><label>Access Key ID *</label><input bind:value={accountForm.aws_access_key_id} placeholder="AKIAIOSFODNN7EXAMPLE" style="font-family:monospace"/></div>
               <div class="fg"><label>Secret Access Key *</label><input type="password" bind:value={accountForm.aws_secret_access_key} placeholder="Secret key" style="font-family:monospace"/></div>
-              <div class="fg"><label>Region</label>
+              <div class="fg"><label>Default Region</label>
                 <select bind:value={accountForm.aws_region}>{#each AWS_REGIONS as r}<option value={r}>{r}</option>{/each}</select>
               </div>
             </div>
           </div>
         {/if}
 
+        <!-- ── Azure ── -->
         {#if accountForm.provider === 'azure'}
           <div class="cred-section">
             <div class="cred-title">🔷 Azure App Registration</div>
             <div class="grid-2">
               <div class="fg"><label>Tenant ID *</label><input bind:value={accountForm.azure_tenant_id} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" style="font-family:monospace"/></div>
               <div class="fg"><label>Client ID *</label><input bind:value={accountForm.azure_client_id} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" style="font-family:monospace"/></div>
-              <div class="fg"><label>Client Secret *</label><input type="password" bind:value={accountForm.azure_client_secret} placeholder="Client secret"/></div>
+              <div class="fg"><label>Client Secret *</label><input type="password" bind:value={accountForm.azure_client_secret} placeholder="Client secret value"/></div>
               <div class="fg"><label>Subscription ID *</label><input bind:value={accountForm.azure_subscription_id} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" style="font-family:monospace"/></div>
             </div>
           </div>
         {/if}
 
+        <!-- ── GCP — simple fields, no JSON paste ── -->
         {#if accountForm.provider === 'gcp'}
           <div class="cred-section">
             <div class="cred-title">🟢 GCP Service Account</div>
-            <div class="fg"><label>Project ID *</label><input bind:value={accountForm.gcp_project_id} placeholder="my-project-123456"/></div>
-            <div class="fg"><label>Service Account JSON *</label>
-              <textarea bind:value={accountForm.gcp_service_account_json} rows="5"
-                placeholder={GCP_JSON_PLACEHOLDER}
+            <div class="hint" style="margin-bottom:12px">
+              📌 Find these in GCP Console → IAM → Service Accounts → your account → Keys → Create key (JSON) — open the file and copy the fields below.
+            </div>
+            <div class="fg">
+              <label>Project ID *</label>
+              <input bind:value={accountForm.gcp_project_id} placeholder="my-project-123456" style="font-family:monospace"/>
+            </div>
+            <div class="fg">
+              <label>Client Email *</label>
+              <input bind:value={accountForm.gcp_client_email} placeholder="my-sa@my-project.iam.gserviceaccount.com" style="font-family:monospace"/>
+            </div>
+            <div class="fg">
+              <label>Private Key *</label>
+              <textarea bind:value={accountForm.gcp_private_key} rows="5"
+                placeholder="-----BEGIN RSA PRIVATE KEY-----&#10;MIIEowIBAAKCAQEA...&#10;-----END RSA PRIVATE KEY-----"
                 style="font-family:monospace;font-size:11px;"></textarea>
+              <span style="font-size:10px;color:#5a8fa6">Paste the private_key value from the JSON file (including BEGIN/END lines)</span>
             </div>
           </div>
         {/if}
