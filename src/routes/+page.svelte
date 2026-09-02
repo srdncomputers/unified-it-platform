@@ -134,6 +134,26 @@
   function handleChatKey(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat();}}
   function toggleTheme(){darkMode=!darkMode;}
   async function handleSignOut(){await signOut();goto('/login');}
+
+  // Load current user info for nav display
+  let currentUser = $state(null);
+  let currentProfile = $state(null);
+  onMount(async () => {
+    const [u, p] = await Promise.all([getUser(), getUserProfile()]);
+    currentUser = u;
+    currentProfile = p?.data;
+  });
+
+  function navInitial() {
+    const name = currentProfile?.display_name || currentUser?.email || 'U';
+    return name[0].toUpperCase();
+  }
+  function navName() {
+    return currentProfile?.display_name || currentUser?.email?.split('@')[0] || 'User';
+  }
+  function navRole() {
+    return currentUser?.email || 'Administrator';
+  }
   async function authHeaders() {
     const session = await getSession();
     return session?.access_token
@@ -371,8 +391,8 @@
     <a href="/settings" class="settings-btn" title="Settings">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
     </a>
-    <div class="nav-avatar">R</div>
-    <div class="nav-user-info"><div class="nav-user-name">Rupesh Sinha</div><div class="nav-user-role">Administrator</div></div>
+    <div class="nav-avatar">{navInitial()}</div>
+    <div class="nav-user-info"><div class="nav-user-name">{navName()}</div><div class="nav-user-role">{navRole()}</div></div>
     <button class="signout-btn" onclick={handleSignOut} title="Sign Out">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
       <span>Sign Out</span>
