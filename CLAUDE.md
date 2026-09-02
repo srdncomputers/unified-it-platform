@@ -105,6 +105,14 @@ import ws from 'ws';
 createClient(URL, KEY, { realtime: { transport: ws } })
 ```
 
+### Rule 9: Nav always shows REAL logged-in user
+The nav user info must NEVER be hardcoded. Always use:
+- `navInitial()` for the avatar letter
+- `navName()` for the display name
+- `navRole()` for the email/role
+These functions read from `currentUser` and `currentProfile` state
+loaded via `getUser()` and `getUserProfile()` on mount.
+
 ### Rule 8: Brand name in UI
 The platform name in the UI nav is:
 - ✅ "Unified IT" (bold) + "Intelligence Platform" (sub)
